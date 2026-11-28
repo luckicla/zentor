@@ -208,3 +208,6 @@ html.d25 .st-open.sm{min-height:32px;padding:0 var(--v-s3);font-size:var(--v-t-s
 html.d25 .st-irow.off .st-art{opacity:.55}
 html.d25 .st-center{display:flex;justify-content:center;margin:var(--v-s3) 0}
 html.d25 .st-open.sm.ico{width:32px;padding:0}
+/* the search field: glass that reads over any background (a see-through wash of the theme + a hairline), not the faint .1 paper of the cards */
+html.d25 .st-top .v-search{background:rgba(var(--v-bg-rgb),calc(.28 + .3 * min(1,var(--main-a,.72) / .72)));border:1px solid var(--v-line);color:var(--v-fg);-webkit-backdrop-filter:blur(calc(var(--v-blur) * .6));backdrop-filter:blur(calc(var(--v-blur) * .6))}
+html.d25 .st-top .v-search input::placeholder{color:var(--v-fg);opacity:.62}
