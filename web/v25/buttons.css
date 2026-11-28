@@ -72,7 +72,7 @@ html.d25 .v-play-big{--pl:68px}
 html.d25 :is(.v-play,.v-play-mid){--pl:40px}
 @media (max-width:380px){ html.d25-phone .p25-fp-play{--pl:66px} }
 @media (hover:none){ html.d25 .hm-tile .hm-play{--pl:34px} }
-html.d25 .hm-q .hm-play{--pl:34px}
+html.d25 .hm-q .hm-play{--pl:30px}
 /* the mini player's play was a bare icon: now it's the same button, small */
 html.d25 .p25-mini-play .v-ic{color:var(--on-acid)}
 html.d25 .p25-mini-play{opacity:1}

@@ -1390,8 +1390,10 @@ const Library = (() => {
   }
 
   // (from: where the songs were queued from, so while they play that playlist is the one «sonando»)
+  // (when `from` is what plays now, the first option is Pausa / Reanudar)
+  const fromIsNow = from => { const c = from && ZT.cur() && ZT.playingFrom?.(); return !!c && (from.type === 'list' ? c.type === 'list' && c.id === from.id : c.type === from.type && c.key === from.key); };
   const queueItems = (ids, playNow, from = null) => [
-    { icon: I.play, label: 'Reproducir', run: playNow },
+    fromIsNow(from) ? { icon: ZT.isPlaying() ? I.pause : I.play, label: ZT.isPlaying() ? 'Pausa' : 'Reanudar', run: () => ZT.togglePlay() } : { icon: I.play, label: 'Reproducir', run: playNow },
     { icon: I.shuffle, label: 'Aleatorio', run: () => { if (!ZT.modes().shuffle) ZT.toggleShuffle(); playNow(); } },
     { icon: I.next, label: 'Reproducir a continuación', run: () => { ids.slice().reverse().forEach(id => ZT.enqueue(id, true, from)); ZT.toast(`${count(ids.length)} al principio de la cola`); } },
     { icon: I.queueEnd, label: 'Añadir al final de la cola', run: () => { ids.forEach(id => ZT.enqueue(id, false, from)); ZT.toast(`${count(ids.length)} al final de la cola`); } },
@@ -1501,9 +1503,11 @@ const Library = (() => {
   function listMenu(id) {
     const l = Playlists.get(id);
     if (!l) return;
+    const now = fromIsNow({ type: 'list', id });
     Sheet.open({
       title: l.name, sub: count(l.tracks.length),
       options: [
+        ...(l.tracks.length ? [now ? { icon: ZT.isPlaying() ? I.pause : I.play, label: ZT.isPlaying() ? 'Pausa' : 'Reanudar', run: () => ZT.togglePlay() } : { icon: I.play, label: 'Reproducir', run: () => ZT.playContext({ type: 'list', id }, null) }] : []),
         { icon: I.edit, label: 'Cambiar nombre', run: async () => { const n = await Sheet.ask('Cambiar nombre', l.name, 'Guardar'); if (n) Playlists.rename(id, n); } },
         ...(ZT.android ? [] : [{ icon: I.image, label: 'Cambiar portada…', run: () => pickCover(id) }]),
         ...(l.cover && !ZT.android ? [{ icon: I.hide, label: 'Quitar la portada', run: () => removeCover(id) }] : []),

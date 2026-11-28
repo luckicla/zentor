@@ -221,9 +221,12 @@
   }
 
   /* ---------------- albums / artists / playlists ---------------- */
-  function queueItems(list, play, name) {
+  // grp = ['album' | 'artist' | 'playlist', key]: when that is what plays, the first option is Pausa / Reanudar
+  function queueItems(list, play, name, grp) {
+    const now = grp && window.Live25?.is(grp[0], grp[1]);
     return [
-      { icon: 'play', label: 'Reproducir', run: play },
+      now ? { icon: Mix.playing() ? 'pause' : 'play', label: Mix.playing() ? 'Pausa' : 'Reanudar', run: () => Mix.toggle() }
+        : { icon: 'play', label: 'Reproducir', run: play },
       { icon: 'shuffle', label: 'Aleatorio', run: () => { Mix.shuffle('on'); play(); } },
       { icon: 'next', label: 'Reproducir a continuación', run: () => { Mix.playNext(list); Mix.toast(`${LV.songs(list.length)} ${t('a continuación')}`); } },
       { icon: 'queueEnd', label: 'Añadir a la cola', run: () => { Mix.enqueue(list); Mix.toast(`${LV.songs(list.length)} ${t('al final de la cola')}`); } },
@@ -247,7 +250,7 @@
   function groupMenu(kind, key, anchor) {
     const g = kind === 'album' ? Mix.album(key) : Mix.artist(key); if (!g) return;
     const play = () => (kind === 'album' ? Mix.playAlbum(key) : Mix.playArtist(key));
-    return popMenu([...queueItems(g.tracks, play), { sep: true },
+    return popMenu([...queueItems(g.tracks, play, null, [kind, key]), { sep: true },
       { icon: kind, label: kind === 'album' ? 'Abrir el álbum' : 'Abrir el artista', run: () => V25.go(kind, { key }) },
       kind === 'album' && g.artist && g.artist !== 'Varios artistas' ? { icon: 'artist', label: 'Ir al artista', run: () => V25.go('artist', { key: String(g.tracks[0].artist || '').trim().toLowerCase() }) } : null,
       downloadAll(g.tracks, 'g:' + kind + ':' + key),
@@ -258,7 +261,7 @@
     const p = Mix.playlist(id); if (!p) return [];
     const play = () => Mix.playPlaylist(id);
     return [
-      ...(p.count ? queueItems(p.tracks, play) : []),
+      ...(p.count ? queueItems(p.tracks, play, null, ['playlist', id]) : []),
       { sep: true },
       o.open !== false ? { icon: 'list', label: 'Abrir', run: () => V25.go('playlist', { id }) } : null,
       ...(p.liked ? [{ icon: 'hide', label: 'Ocultar Me gusta', hint: 'en Ajustes vuelve', run: () => { Mix.settings.set({ showLiked: false }); Mix.toast(t('Me gusta oculta · el corazón sigue funcionando')); if (V25.current()?.id === 'playlist') V25.back(); } }] : [

@@ -67,8 +67,7 @@
     const g = kind === 'playlist' ? Mix.playlist(key) : kind === 'album' ? Mix.album(key) : Mix.artist(key);
     const tr = (g && g.tracks) || [];
     if (!tr.length) { Mix.toast(t('Está vacía')); return; }
-    const c = Mix.context();
-    if (c && tr.some(x => x.id === Mix.track()?.id) && (kind === 'playlist' ? c.type === 'list' && c.id === key : c.type === kind && c.key === key)) { Mix.toggle(); return; }
+    if (window.Live25?.is(kind, key)) { Mix.toggle(); return; }
     Mix.haptic('tap');
     if (kind === 'playlist') Mix.playPlaylist(key, tr[0].id); else if (kind === 'album') Mix.playAlbum(key, tr[0].id); else Mix.playArtist(key, tr[0].id);
   }
