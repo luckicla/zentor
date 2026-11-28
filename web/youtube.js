@@ -959,7 +959,7 @@ const YouTube = (() => {
     const running = new Map(); // v -> AbortController
     const lanes = () => ZT.android ? 1 : 2;
     const done = new Map(); // v -> when it came
-    const mode = () => Settings.get().ytAhead || 'off';
+    const mode = () => Settings.get().ytAhead || 'cache';
     function qOf(i) {
       // (the phone: the one after in low quality, in case you skip; the PC,
       // with room and speed, both as they'll be played)
