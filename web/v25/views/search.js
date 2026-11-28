@@ -401,6 +401,13 @@
         band.onclick = el.onclick; band.onkeydown = el.onkeydown; // (the events were delegated on el)
         offs.push(() => band.remove());
       }
+      // PC: the chips are clear over the background while you're at the top, and take the glass
+      // of the head (transp.css) only once results scroll under them
+      if (V25.formFactor() !== 'phone' && mainEl && chipBox) {
+        const stuck = () => chipBox.classList.toggle('stuck', mainEl.scrollTop > 2);
+        mainEl.addEventListener('scroll', stuck, { passive: true }); stuck();
+        offs.push(() => mainEl.removeEventListener('scroll', stuck));
+      }
       // the rows of chips slide sideways: a fade at the side where there's more
       const fades = [...(chipBox ? chipBox.querySelectorAll('.sr-chips') : [])];
       const fade = () => fades.forEach(c => {
