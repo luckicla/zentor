@@ -152,7 +152,7 @@ const Stats = (() => {
   const RANGES = [['7d', ['7 días', '7 days', '7 dies']], ['30d', ['30 días', '30 days', '30 dies']], ['year', ['Año', 'Year', 'Any']], ['all', ['Siempre', 'All time', 'Sempre']]];
   const PREV = { '7d': ['los 7 días anteriores', 'the previous 7 days', 'els 7 dies anteriors'], '30d': ['los 30 días anteriores', 'the previous 30 days', 'els 30 dies anteriors'], year: ['los 12 meses anteriores', 'the previous 12 months', 'els 12 mesos anteriors'] };
   const WRK = { '7d': 'week', '30d': 'month', year: 'year', all: 'all' };
-  let kind = '30d', body = null, seq = 0, sub = 'stats', cur = null;
+  let kind = '30d', off = 0, body = null, seq = 0, sub = 'stats', cur = null;
   try {
     const s = JSON.parse(localStorage.getItem('zt.statsView') || 'null');
     if (s && s.kind) kind = { day: '7d', week: '7d', month: '30d', quarter: '30d' }[s.kind] || (WRK[s.kind] ? s.kind : kind);
@@ -163,22 +163,23 @@ const Stats = (() => {
   const mkey = d => d.getFullYear() * 12 + d.getMonth();
   const startOf = t => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d; };
   // a period: from/to in ms, the same length just before (pfrom), and its label
-  function range(k, now = new Date()) {
+  function range(k, off = 0, now = new Date()) {
     const today = startOf(now);
-    const tm = new Date(today); tm.setDate(tm.getDate() + 1); const end = tm.getTime();
-    let from, pfrom = null;
+    let from, end, pfrom = null;
     if (k === '7d' || k === '30d') {
       const n = k === '7d' ? 7 : 30;
-      const f = new Date(today); f.setDate(f.getDate() - (n - 1)); from = f.getTime();
+      const e = new Date(today); e.setDate(e.getDate() + 1 + off * n); end = e.getTime();
+      const f = new Date(e); f.setDate(f.getDate() - n); from = f.getTime();
       const p = new Date(f); p.setDate(p.getDate() - n); pfrom = p.getTime();
     } else if (k === 'year') {
-      const f = new Date(today.getFullYear(), today.getMonth() - 11, 1); from = f.getTime();
+      const e = new Date(today.getFullYear(), today.getMonth() + 1 + off * 12, 1); end = e.getTime();
+      const f = new Date(e.getFullYear(), e.getMonth() - 12, 1); from = f.getTime();
       pfrom = new Date(f.getFullYear(), f.getMonth() - 12, 1).getTime();
-    } else from = 0;
+    } else { from = 0; const e = new Date(today); e.setDate(e.getDate() + 1); end = e.getTime(); }
     const label = k === 'all' ? tx('Desde siempre', 'All time', 'Des de sempre')
       : k === 'year' ? `${fmtD(from, { month: 'short', year: 'numeric' })} – ${fmtD(end - 1, { month: 'short', year: 'numeric' })}`
-      : `${fmtD(from, { day: 'numeric', month: 'short' })} – ${fmtD(end - 1, { day: 'numeric', month: 'short' })}`;
-    return { kind: k, from, to: end, pfrom, label };
+      : `${fmtD(from, { day: 'numeric', month: 'short' })} – ${fmtD(end - 1, { day: 'numeric', month: 'short', ...(off ? { year: 'numeric' } : {}) })}`;
+    return { kind: k, off, from, to: end, pfrom, label };
   }
   const fmtMs = ms => {
     const m = Math.round(ms / 60000);
@@ -192,7 +193,7 @@ const Stats = (() => {
     if (!p && !c) return '';
     if (!p) return `<span class="stx-d up" data-noi18n>${tx('nuevo', 'new', 'nou')}</span>`;
     const pc = Math.round((c - p) / p * 100);
-    if (pc === 0) return `<span class="stx-d eq" data-noi18n>= ${tx('igual', 'same', 'igual')}</span>`;
+    if (pc === 0) return `<span class="stx-d same" data-noi18n>= ${tx('igual', 'same', 'igual')}</span>`;
     const up = pc > 0, a = Math.abs(pc);
     return `<span class="stx-d ${up ? 'up' : 'dn'}" data-noi18n aria-label="${a}% ${up ? tx('más', 'more', 'més') : tx('menos', 'less', 'menys')}"><svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="${up ? 'M5 1l4 6H1z' : 'M5 9L1 3h8z'}" fill="currentColor"/></svg>${a >= 1000 ? '+999' : a}%</span>`;
   }
@@ -240,19 +241,19 @@ const Stats = (() => {
     } else if (p.kind === 'year') mode = 'month';
     const bk = [], idx = new Map();
     const add = (k, label, title) => { idx.set(k, bk.length); bk.push({ label, title, v: 0 }); };
-    const end = new Date(Date.now());
+    const end = new Date(p.kind === 'all' ? Date.now() : p.to - 1);
     if (mode === 'day') {
-      const d = startOf(p.kind === 'all' ? Math.min(from, Date.now() - 6 * DAY) : from);
+      const d = startOf(p.kind === 'all' ? Math.min(from, Date.now() - 13 * DAY) : from);
       while (d <= end) {
         const wd = fmtD(d, { weekday: 'short' }), nm = d.getDate();
         add(dkey(d), p.kind === '7d' ? wd.replace('.', '') : String(nm), fmtD(d, { weekday: 'long', day: 'numeric', month: 'long' }));
         d.setDate(d.getDate() + 1);
       }
     } else if (mode === 'month') {
-      const d = new Date(new Date(from).getFullYear(), new Date(from).getMonth(), 1);
+      const f0 = new Date(from), mi = p.kind === 'all' ? Math.min(mkey(f0), mkey(end) - 11) : mkey(f0), d = new Date(Math.floor(mi / 12), mi % 12, 1);
       while (d <= end) { add(mkey(d), fmtD(d, { month: 'short' }).replace('.', ''), fmtD(d, { month: 'long', year: 'numeric' })); d.setMonth(d.getMonth() + 1); }
     } else {
-      for (let y = new Date(from).getFullYear(); y <= end.getFullYear(); y++) add(y, String(y), String(y));
+      for (let y = Math.min(new Date(from).getFullYear(), end.getFullYear() - 4); y <= end.getFullYear(); y++) add(y, String(y), String(y));
     }
     for (const e of list) {
       const d = new Date(e.t), k = mode === 'day' ? dkey(d) : mode === 'month' ? mkey(d) : d.getFullYear();
@@ -282,9 +283,9 @@ const Stats = (() => {
     return { ms, songs: so.size, artists: ar.size };
   }
   // everything the screen shows, calculated once per opening / change of period
-  async function compute(k) {
+  async function compute(k, o) {
     indexLocal(); indexOwn();
-    const p = range(k);
+    const p = range(k, o);
     let all = await History.range(0, p.to + DAY);
     const lv = History.live(); if (lv && lv.t >= p.from && lv.t < p.to) all = [...all, lv];
     const list = [], prev = [], before = [];
@@ -293,7 +294,7 @@ const Stats = (() => {
       else if (e.t < p.from) { before.push(e); if (p.pfrom != null && e.t >= p.pfrom) prev.push(e); }
     }
     const S = summarize(list);
-    const D = { p, S, total: all.length, hasPrev: p.pfrom != null && prev.length > 0, P: prev.length ? quick(prev) : { ms: 0, songs: 0, artists: 0 } };
+    const D = { p, S, total: all.length, canPrev: p.pfrom != null && all.length > 0 && all[0].t < p.from, hasPrev: p.pfrom != null && prev.length > 0, P: prev.length ? quick(prev) : { ms: 0, songs: 0, artists: 0 } };
     D.streak = streaks(S);
     D.act = activity(list, p, S);
     // discoveries: heard for the first time inside the period
@@ -308,9 +309,15 @@ const Stats = (() => {
   }
   // Estadísticas | Wrapped, the two halves of the screen
   const subBar = () => `<div class="seg st-sub" role="tablist"><button type="button" data-st-sub="stats" class="${sub === 'stats' ? 'sel' : ''}">Estadísticas</button><button type="button" data-st-sub="wrapped" class="${sub === 'wrapped' ? 'sel' : ''}">Wrapped</button></div>`;
+  // ‹ › : the periods before (‹ off when there's nothing earlier, › off in the current one)
+  const navBtn = (w, D) => {
+    if (kind === 'all') return '';
+    const dis = w === 'prev' ? !(D || cur) || !(D || cur).canPrev : off >= 0;
+    return `<button type="button" class="ibtn" data-st="${w}" ${dis ? 'disabled' : ''} aria-label="${w === 'prev' ? tx('Periodo anterior', 'Previous period', 'Període anterior') : tx('Periodo siguiente', 'Next period', 'Període següent')}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${w === 'prev' ? 'M15 6l-6 6 6 6' : 'M9 6l6 6-6 6'}"/></svg></button>`;
+  };
   const headHTML = D => `<div class="st-head">${subBar()}
         <div class="chips stx-chips" role="tablist" data-noi18n>${RANGES.map(([k, l]) => `<button type="button" role="tab" aria-selected="${k === kind}" data-st-kind="${k}" class="${k === kind ? 'sel' : ''}">${l[LANG === 'en' ? 1 : LANG === 'ca' ? 2 : 0]}</button>`).join('')}</div>
-        <div class="st-nav" data-noi18n><b>${esc(D ? D.p.label : range(kind).label)}</b></div>
+        <div class="st-nav" data-noi18n>${navBtn('prev', D)}<b>${esc(D ? D.p.label : range(kind, off).label)}</b>${navBtn('next', D)}</div>
       </div>`;
   const importHTML = () => `<div class="st-imp"><b>¿Vienes de Spotify?</b><span>Trae tu historial y tus playlists: en Spotify, Ajustes de la cuenta → Privacidad → «Descargar tus datos». Cuando te llegue el ZIP, suéltalo aquí.</span><button class="pill" data-st="import">Importar de Spotify</button></div>`;
   async function render(el) {
@@ -319,9 +326,9 @@ const Stats = (() => {
     const my = ++seq;
     if (!body.querySelector('.st-head .chips')) body.innerHTML = `<div class="st items stx">${headHTML(null)}<div class="st-in"><div class="empty">Sumando…</div></div></div>`;
     else body.querySelector('.st-head').outerHTML = headHTML(null);
-    const D = await compute(kind);
+    const D = await compute(kind, off);
     if (my !== seq || !body.isConnected) return;
-    cur = D; current = { S: D.S, p: { ...D.p, kind: WRK[D.p.kind], off: 0 } };
+    cur = D; current = { S: D.S, p: { ...D.p, kind: WRK[D.p.kind] } };
     body.querySelector('.st-head').outerHTML = headHTML(D);
     body.querySelector('.st-in').innerHTML = paint(D);
   }
@@ -362,7 +369,7 @@ const Stats = (() => {
       ${kpi(tx('Minutos escuchados', 'Minutes listened', 'Minuts escoltats'), nf(S.min), delta(S.ms, D.P.ms, cmp))}
       ${kpi(tx('Canciones distintas', 'Different songs', 'Cançons diferents'), nf(S.songs.size), delta(S.songs.size, D.P.songs, cmp))}
       ${kpi(tx('Artistas', 'Artists', 'Artistes'), nf(S.artists.size), delta(S.artists.size, D.P.artists, cmp))}
-      ${kpi(tx('Racha de días', 'Day streak', 'Ratxa de dies'), `${nf(st.best)}<em>${tx('días', 'days', 'dies')}</em>`, `<span class="stx-d eq">${st.now ? tx(`en curso: ${st.now}`, `going on: ${st.now}`, `en curs: ${st.now}`) : tx('mejor del periodo', 'best in the period', 'millor del període')}</span>`)}
+      ${kpi(tx('Racha de días', 'Day streak', 'Ratxa de dies'), `${nf(st.best)}<em>${tx('días', 'days', 'dies')}</em>`, `<span class="stx-d same">${st.now ? tx(`en curso: ${st.now}`, `going on: ${st.now}`, `en curs: ${st.now}`) : tx('mejor del periodo', 'best in the period', 'millor del període')}</span>`)}
     </div>`;
     if (cmp) h += `<p class="stx-vs">${tx('Comparado con', 'Compared with', 'Comparat amb')} ${pvt}</p>`;
     if (D.pers) h += `<div class="stx-card stx-pers"><small>${tx('Tu perfil', 'Your profile', 'El teu perfil')}</small><b>${esc(D.pers.name)}</b><span>${esc(D.pers.why)}</span></div>`;
@@ -374,15 +381,15 @@ const Stats = (() => {
     const songs = S.topSongs.slice(0, 10).map(s => { const sk = songKey(s); const t = local.get(sk); return { name: s.ti, sub: firstArtist(s.ar), t, yt: t && t.yt, v: s.n, val: `${s.n}×`, attr: `data-st-song="${esc(sk)}"` }; });
     const arts = S.topArtists.slice(0, 10).map(x => { const ak = fold(x.name); const t = byArtist.get(ak); return { name: x.name, sub: `${x.n} ${vez(x.n)}`, t, v: x.ms, val: fmtMs(x.ms), attr: `data-stx-artist="${esc(ak)}"` }; });
     const albs = S.topAlbums.slice(0, 10).map(x => { const k = fold(x.name) + '|' + fold(x.ar); const t = byAlbum.get(k); return { name: x.name, sub: x.ar, t, v: x.ms, val: fmtMs(x.ms), attr: `data-stx-album="${esc(k)}"` }; });
-    h += `<div class="stx-grid">${topCard(tx('Canciones más escuchadas', 'Top songs', 'Cançons més escoltades'), 'song', songs, 'song')}${topCard(tx('Artistas', 'Artists', 'Artistes'), 'artist', arts, 'artist')}${topCard(tx('Álbumes', 'Albums', 'Àlbums'), 'album', albs, 'album')}${discoveriesHTML(D)}</div>`;
+    const cSongs = topCard(tx('Canciones más escuchadas', 'Top songs', 'Cançons més escoltades'), 'song', songs, 'song'), cArts = topCard(tx('Artistas', 'Artists', 'Artistes'), 'artist', arts, 'artist'), cAlbs = topCard(tx('Álbumes', 'Albums', 'Àlbums'), 'album', albs, 'album'), cDisc = discoveriesHTML(D);
     // when
     const hw = hourWord(S);
     const wd = [0, 1, 2, 3, 4, 5, 6].map(i => fmtD(new Date(2024, 0, 1 + i), { weekday: 'short' }).replace('.', ''));
     const wdl = [0, 1, 2, 3, 4, 5, 6].map(i => fmtD(new Date(2024, 0, 1 + i), { weekday: 'long' }));
     let bw = 0; S.wdays.forEach((v, i) => { if (v > S.wdays[bw]) bw = i; });
     const hl = S.hours.map((_, i) => String(i).padStart(2, '0') + ':00');
-    h += `<div class="stx-grid"><section class="stx-card"><h3><span>${tx('Por hora del día', 'By time of day', 'Per hora del dia')}</span></h3>${chart(S.hours, S.hours.map((_, i) => String(i)), hl, { cls: 'hrs', every: 6, defTxt: tx(`Escuchas sobre todo ${hw.w} (a las ${hw.h}:00).`, `You listen mostly ${hw.w} (at ${hw.h}:00).`, `Escoltes sobretot ${hw.w} (a les ${hw.h}:00).`) })}</section>
-      <section class="stx-card"><h3><span>${tx('Por día de la semana', 'By day of the week', 'Per dia de la setmana')}</span></h3>${chart(S.wdays, wd, wdl, { cls: 'wk', defTxt: tx(`Tu día fuerte: ${wdl[bw]}.`, `Your big day: ${wdl[bw]}.`, `El teu dia fort: ${wdl[bw]}.`) })}</section></div>`;
+    const cHrs = `<section class="stx-card"><h3><span>${tx('Por hora del día', 'By time of day', 'Per hora del dia')}</span></h3>${chart(S.hours, S.hours.map((_, i) => String(i)), hl, { cls: 'hrs', every: 6, defTxt: tx(`Escuchas sobre todo ${hw.w} (a las ${hw.h}:00).`, `You listen mostly ${hw.w} (at ${hw.h}:00).`, `Escoltes sobretot ${hw.w} (a les ${hw.h}:00).`) })}</section>`;
+    const cWk = `<section class="stx-card"><h3><span>${tx('Por día de la semana', 'By day of the week', 'Per dia de la setmana')}</span></h3>${chart(S.wdays, wd, wdl, { cls: 'wk', defTxt: tx(`Tu día fuerte: ${wdl[bw]}.`, `Your big day: ${wdl[bw]}.`, `El teu dia fort: ${wdl[bw]}.`) })}</section>`;
     // the rest
     const more = [];
     if (S.topDay) { const [y, m, d] = S.topDay.k.split('-').map(Number); more.push(`${tx('Tu mejor día', 'Your best day', 'El teu millor dia')}: <b>${fmtD(new Date(y, m - 1, d), { day: 'numeric', month: 'long', year: 'numeric' })}</b> · ${fmtMs(S.topDay.ms)}`); }
@@ -396,21 +403,33 @@ const Stats = (() => {
     if (S.bpm) sound.push([Math.round(S.bpm), tx('BPM de media', 'BPM on average', 'BPM de mitjana')]);
     if (S.energy != null) sound.push([Math.round(S.energy * 100) + '%', tx('de energía', 'energy', "d'energia")]);
     if (S.minor != null) sound.push([Math.round(S.minor * 100) + '%', tx('en tono menor', 'in a minor key', 'en to menor')]);
-    if (S.topGenres.length || sound.length || more.length) {
-      h += `<div class="stx-grid">`;
-      if (S.topGenres.length) h += `<section class="stx-card"><h3><span>${tx('Géneros', 'Genres', 'Gèneres')}</span></h3><ul class="stx-gen">${S.topGenres.slice(0, 6).map(g => { const pc = Math.round(g.ms / S.ms * 100); return `<li><span>${esc(g.name)}</span><i class="stx-meter" aria-hidden="true"><u style="width:${Math.max(3, pc)}%"></u></i><em>${pc}%</em></li>`; }).join('')}</ul></section>`;
-      if (sound.length || more.length) h += `<section class="stx-card"><h3><span>${tx('Detalles', 'Details', 'Detalls')}</span></h3>${sound.length ? `<div class="stx-snd">${sound.map(([v, l]) => `<div><b>${v}</b><small>${l}</small></div>`).join('')}</div>` : ''}${more.map(m => `<p class="stx-p">${m}</p>`).join('')}</section>`;
-      h += `</div>`;
+    let cGen = '', cDet = '';
+    {
+      if (S.topGenres.length) cGen = `<section class="stx-card"><h3><span>${tx('Géneros', 'Genres', 'Gèneres')}</span></h3><ul class="stx-gen">${S.topGenres.slice(0, 6).map(g => { const pc = Math.round(g.ms / S.ms * 100); return `<li><span>${esc(g.name)}</span><i class="stx-meter" aria-hidden="true"><u style="width:${Math.max(3, pc)}%"></u></i><em>${pc}%</em></li>`; }).join('')}</ul></section>`;
+      if (sound.length || more.length) cDet = `<section class="stx-card"><h3><span>${tx('Detalles', 'Details', 'Detalls')}</span></h3>${sound.length ? `<div class="stx-snd">${sound.map(([v, l]) => `<div><b>${v}</b><small>${l}</small></div>`).join('')}</div>` : ''}${more.map(m => `<p class="stx-p">${m}</p>`).join('')}</section>`;
     }
+    // two independent columns (no holes from cards of different height); on a phone they melt into one, in `order`
+    // (each card goes to the shorter column, by its estimated height)
+    const rowsH = n => 90 + Math.min(5, n) * 60;
+    const cards = [[1, cSongs, rowsH(songs.length)], [2, cArts, rowsH(arts.length)], [3, cAlbs, rowsH(albs.length)], [4, cDisc, 90 + (D.newArtists && D.newArtists.length ? 90 : 0) + Math.min(4, (D.newSongs || []).length) * 50], [5, cHrs, 230], [6, cWk, 230], [7, cGen, 70 + Math.min(6, S.topGenres.length) * 30], [8, cDet, 140]].filter(c => c[1]);
+    const colA = [], colB = []; let hA = 0, hB = 0;
+    for (const c of cards) { if (hA <= hB) { colA.push(c); hA += c[2] + 14; } else { colB.push(c); hB += c[2] + 14; } }
+    const col = arr => `<div class="stx-col">${arr.map(([o, c]) => c.replace('<section class="stx-card', `<section style="order:${o}" class="stx-card`)).join('')}</div>`;
+    h += `<div class="stx-cols">${col(colA)}${col(colB)}</div>`;
     h += `<p class="stx-p dim">${ex.join(' · ')}</p>`;
     h += `<div class="st-acts"><button class="pill" data-st="wrap">Ver como Wrapped</button></div></div>${importHTML()}`;
     return h;
+  }
+  function discTxt(a, n) {
+    const A = a ? tx(`${nf(a)} ${a === 1 ? 'artista nuevo' : 'artistas nuevos'}`, `${nf(a)} new ${a === 1 ? 'artist' : 'artists'}`, `${nf(a)} ${a === 1 ? 'artista nou' : 'artistes nous'}`) : '';
+    const N = n ? tx(`${nf(n)} ${n === 1 ? 'canción nueva' : 'canciones nuevas'}`, `${nf(n)} new ${n === 1 ? 'song' : 'songs'}`, `${nf(n)} ${n === 1 ? 'cançó nova' : 'cançons noves'}`) : '';
+    return A && N ? `${A} ${tx('y', 'and', 'i')} ${N}` : A || N;
   }
   function discoveriesHTML(D) {
     if (!D.newArtists) return '';
     const na = D.newArtists, ns = D.newSongs || [];
     if (!na.length && !ns.length) return `<section class="stx-card stx-disc"><h3><span>${tx('Descubrimientos', 'Discoveries', 'Descobriments')}</span></h3><p class="stx-p dim">${tx('Este periodo has vuelto sobre lo conocido: ningún artista nuevo.', 'This period you stayed with what you know: no new artists.', 'Aquest període has tornat al conegut: cap artista nou.')}</p></section>`;
-    return `<section class="stx-card stx-disc"><h3><span>${tx('Descubrimientos', 'Discoveries', 'Descobriments')}</span><small>${tx(`${nf(na.length)} artistas y ${nf(ns.length)} canciones nuevas`, `${nf(na.length)} new artists and ${nf(ns.length)} new songs`, `${nf(na.length)} artistes i ${nf(ns.length)} cançons noves`)}</small></h3>
+    return `<section class="stx-card stx-disc"><h3><span>${tx('Descubrimientos', 'Discoveries', 'Descobriments')}</span><small>${discTxt(na.length, ns.length)}</small></h3>
       ${na.length ? `<div class="stx-chipsrow">${na.slice(0, 8).map(a => { const ak = fold(a.name); return `<button type="button" class="stx-nc" data-stx-artist="${esc(ak)}">${cov(byArtist.get(ak), 'artist')}<span>${esc(a.name)}</span></button>`; }).join('')}</div>` : ''}
       ${ns.length ? `<ol class="stx-newsongs">${ns.slice(0, 4).map(s => { const sk = songKey(s), t = local.get(sk); return `<li><button type="button" data-st-song="${esc(sk)}">${cov(t)}<span class="tx"><b>${esc(s.ti)}</b><small>${esc(firstArtist(s.ar))}</small></span><span class="v">${s.n}×</span></button></li>`; }).join('')}</ol>` : ''}</section>`;
   }
@@ -423,7 +442,7 @@ const Stats = (() => {
     const sb = e.target.closest('[data-st-sub]');
     if (sb) { sub = sb.dataset.stSub; try { localStorage.setItem('zt.statsSub', sub); } catch {} ZT.haptic('select'); render(body); return true; }
     const k = e.target.closest('[data-st-kind]');
-    if (k) { kind = k.dataset.stKind; try { localStorage.setItem('zt.statsView', JSON.stringify({ kind })); } catch {} ZT.haptic('select'); render(body); return true; }
+    if (k) { kind = k.dataset.stKind; off = 0; try { localStorage.setItem('zt.statsView', JSON.stringify({ kind })); } catch {} ZT.haptic('select'); render(body); return true; }
     const bar = e.target.closest('[data-stx-bar]');
     if (bar) { const r = bar.closest('.stx-chart').querySelector('.stx-read'); r.textContent = bar.dataset.t; return true; }
     const mo = e.target.closest('[data-stx-more]');
@@ -443,7 +462,9 @@ const Stats = (() => {
     const a = e.target.closest('[data-st]');
     if (a) {
       const w = a.dataset.st;
-      if (w === 'wrap' && current) Wrapped.open(current.p);
+      if (w === 'prev') { off--; render(body); }
+      else if (w === 'next') { off = Math.min(0, off + 1); render(body); }
+      else if (w === 'wrap' && current) Wrapped.open(current.p);
       else if (w === 'wr') Wrapped.open(period(a.dataset.kind, +a.dataset.off), true);
       else if (w === 'import') Import.pick();
       return true;
