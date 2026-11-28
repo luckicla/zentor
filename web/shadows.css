@@ -5,3 +5,15 @@
 html.no-shadows *:not(:is(.sel,.on,.live,.active,.pc-drop-on,.v-switch,.sw,:focus-visible,input[type=range])),
 html.no-shadows *::before,html.no-shadows *::after{box-shadow:none!important}
 html.no-shadows :is(.burst,.p25-fp-heart){filter:none!important}
+
+/* «Sombras de color en botones e iconos» off (html.no-btn-glow): the offset /
+   glowing shadows in the accent colours of the accent buttons and icons come
+   off — the logo letters, play, pills, round buttons, «Obtener», the like
+   burst — and every other shadow stays (cards, panels, covers, titles, the
+   black drop under the floating buttons, rings that mark the selected one).
+   Independent from «Sombras» (html.no-shadows), which removes all of them. */
+html.no-btn-glow :is(.l1,.logo span,.play,.play:active,.desk .play,.pill,.pill:active,.pill.danger,.sfab,.news-ic,
+  .p25-fp-play,.p25-mini-play,.lv-playbig,.hm-play,.hm-nowc-pp,.v-play,.v-play-big,.v-play-mid,.v-btn:not(.ghost),.v-btn:not(.ghost):active,.st-get,.st-get:hover){box-shadow:none!important}
+html.no-btn-glow .lfab{box-shadow:0 10px 24px rgba(0,0,0,.35)!important}
+html.no-btn-glow .bv-play{box-shadow:0 10px 40px rgba(0,0,0,.35)!important}
+html.no-btn-glow .burst{filter:none!important}
