@@ -44,8 +44,8 @@ html.d25.d25-pc .pc-fabout .n25-ac{
   backdrop-filter:blur(calc(var(--v-blur,16px) * min(1,var(--now-a,.72) / .35)))}
 
 /* ---------------- 2.5 transparency: centre (PC and phone) ---------------- */
-/* Plugins: the bar with the search and the tabs */
-html.d25 .v25 .st-top{background:linear-gradient(color-mix(in srgb,var(--v-bg) calc(min(1,var(--main-a,.72) / .72) * 100%),transparent) 78%,transparent)}
+/* Plugins: the bar with the search and the tabs is see-through like the head of every view (it scrolls with the page, so it needs no backing of its own) */
+html.d25 .v25 .st-top{background:transparent}
 
 /* ---------------- 2.5 transparency: phone ---------------- */
 /* «barra» (v25BarAlpha, the same value as the sheet «Barra y reproductor»): the floating bar… */
@@ -103,7 +103,7 @@ html.d25-phone .p25-fp-next:active,html.d25-phone .p25-fp-lyr:active{background:
    (.vol, .p25-fp-vol: the MixMusic pill of volthumb.css, on purpose) nor the
    DJ crossfader (.djx-track: an invisible input over its own fader). */
 html.d25 input[type=range]:not(:is(.vol,.p25-fp-vol,.djx-track) *){-webkit-appearance:none;appearance:none;height:22px;margin:0;padding:0;border-radius:0;background:transparent;cursor:pointer;accent-color:var(--pink)}
-html.d25 input[type=range]:not(:is(.vol,.p25-fp-vol,.djx-track) *)::-webkit-slider-runnable-track{height:4px;border-radius:min(var(--r,14px),4px);background:linear-gradient(90deg,var(--pink) var(--p,70%),rgba(var(--paper-rgb),.2) var(--p,70%))}
+html.d25 input[type=range]:not(:is(.vol,.p25-fp-vol,.djx-track) *)::-webkit-slider-runnable-track{height:4px;border-radius:min(var(--r,14px),4px);background:linear-gradient(var(--pink),var(--pink)) 0 0 / 7px 100% no-repeat,linear-gradient(rgba(var(--paper-rgb),.2),rgba(var(--paper-rgb),.2)) 100% 0 / 7px 100% no-repeat,linear-gradient(90deg,var(--pink) var(--p,70%),rgba(var(--paper-rgb),.2) var(--p,70%)) 7px 0 / calc(100% - 14px) 100% no-repeat}
 html.d25 input[type=range]:not(:is(.vol,.p25-fp-vol,.djx-track) *)::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:14px;height:14px;margin-top:-5px;border:0;border-radius:min(calc(var(--r,14px) * .5),50%);background:var(--paper);box-shadow:0 1px 5px rgba(0,0,0,.35);transform:none;transition:transform .12s,box-shadow .12s}
 html.d25:not(.round) input[type=range]:not(:is(.vol,.p25-fp-vol,.djx-track) *)::-webkit-slider-thumb{width:12px;height:12px;margin-top:-4px;border-radius:0;transform:rotate(45deg)}
 html.d25 input[type=range]:not(:is(.vol,.p25-fp-vol,.djx-track) *):hover::-webkit-slider-thumb{transform:scale(1.15)}
@@ -117,6 +117,7 @@ html.d25 input[type=range]:not(:is(.vol,.p25-fp-vol,.djx-track) *)::-moz-range-t
 html.d25 input[type=range]:not(:is(.vol,.p25-fp-vol,.djx-track) *)::-moz-range-progress{height:4px;border-radius:min(var(--r,14px),4px);background:var(--pink)}
 html.d25 input[type=range]:not(:is(.vol,.p25-fp-vol,.djx-track) *)::-moz-range-thumb{width:14px;height:14px;border:0;border-radius:min(calc(var(--r,14px) * .5),50%);background:var(--paper)}
 @media (prefers-reduced-motion:reduce){html.d25 input[type=range]:not(:is(.vol,.p25-fp-vol,.djx-track) *)::-webkit-slider-thumb{transition:none}}
+/* (the fill ends at the centre of the 14px thumb: two 7px caps and the gradient over the thumb's travel) */
 /* the sheet's own row: the slider takes the whole width */
 html.d25 .p25-set-row input[type=range]{width:100%}
 

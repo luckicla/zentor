@@ -12,7 +12,7 @@ html.d25 .st-art{display:block;position:relative;overflow:hidden;background:var(
 
 /* ---- page ---- */
 html.d25 .st{display:flex;flex-direction:column;gap:var(--v-s4);padding:0 var(--v-s4) var(--v-s6);max-width:1180px;margin:0 auto}
-html.d25 .st-top{display:flex;flex-direction:column;gap:var(--v-s3);position:relative;z-index:2;margin:0 calc(var(--v-s4) * -1);padding:var(--v-s2) var(--v-s4) var(--v-s2);background:linear-gradient(var(--v-bg) 78%,transparent)}
+html.d25 .st-top{display:flex;flex-direction:column;gap:var(--v-s3);position:relative;z-index:2;margin:0 calc(var(--v-s4) * -1);padding:var(--v-s2) var(--v-s4) var(--v-s2);background:transparent}
 html.d25 .st-top .v-search{max-width:none}
 html.d25 .st-top .v-seg{padding:2px 0}
 html.d25 .st-h{margin:var(--v-s4) 0 var(--v-s2);font-size:var(--v-t-l);font-weight:800;display:flex;align-items:baseline;justify-content:space-between;gap:var(--v-s3)}

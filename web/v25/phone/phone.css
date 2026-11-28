@@ -152,9 +152,20 @@ html.d25-phone .p25-fp .v-ibtn.pop .v-ic,html.d25-phone .p25-fp-play.pop{animati
 /* the progress bar */
 html.d25-phone .p25-fp-seek{height:32px;display:flex;align-items:center;margin-top:4px;touch-action:none}
 html.d25-phone .p25-fp-seek mix-progress{width:100%;--mp-played:var(--v-accent)}
-html.d25-phone .p25-range{height:5px;border-radius:5px;background:linear-gradient(90deg,var(--v-accent) var(--p,0%),rgba(var(--v-fg-rgb),.18) var(--p,0%))}
-html.d25-phone .p25-range::-webkit-slider-thumb{width:16px;height:16px;background:var(--v-fg);box-shadow:0 1px 6px rgba(0,0,0,.35)}
-html.d25-phone .p25-range::-moz-range-thumb{width:16px;height:16px;background:var(--v-fg)}
+/* The input is the tall box to grab (24px); the 5px rail is its ::-webkit-slider-runnable-track and the thumb is
+   centred on it with a negative margin (Chrome / Android WebView put a thumb on the TOP of a rail otherwise, so it
+   looked lower than the line). The fill is drawn so that its end is at the CENTRE of the thumb: the thumb's
+   travel is the width minus its own width, so the gradient spans that and two caps (half a thumb each) close the ends. */
+html.d25-phone .p25-range{--th-w:16px;--th-h:16px;--rail:5px;--fill:var(--v-accent);--rest:rgba(var(--v-fg-rgb),.18);height:24px;background:transparent;border-radius:0;overflow:visible}
+html.d25-phone .p25-fp-vol .p25-range{--th-w:20px}
+html.d25-phone .p25-range::-webkit-slider-runnable-track{height:var(--rail);border-radius:var(--rail);
+  background:linear-gradient(var(--fill),var(--fill)) 0 0 / calc(var(--th-w) / 2) 100% no-repeat,
+    linear-gradient(var(--rest),var(--rest)) 100% 0 / calc(var(--th-w) / 2) 100% no-repeat,
+    linear-gradient(90deg,var(--fill) var(--p,0%),var(--rest) var(--p,0%)) calc(var(--th-w) / 2) 0 / calc(100% - var(--th-w)) 100% no-repeat}
+html.d25-phone .p25-range::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:var(--th-w);height:var(--th-h);margin-top:calc((var(--rail) - var(--th-h)) / 2);background:var(--v-fg);box-shadow:0 1px 6px rgba(0,0,0,.35)}
+html.d25-phone .p25-range::-moz-range-track{height:var(--rail);border-radius:var(--rail);background:var(--rest)}
+html.d25-phone .p25-range::-moz-range-progress{height:var(--rail);border-radius:var(--rail);background:var(--fill)}
+html.d25-phone .p25-range::-moz-range-thumb{width:var(--th-w);height:var(--th-h);background:var(--v-fg)}
 html.d25-phone .p25-fp-seek .p25-wave{display:block;width:100%;height:32px;cursor:pointer;touch-action:none}
 html.d25-phone .p25-fp-times{display:flex;justify-content:space-between;margin-top:2px;font-size:12px;font-variant-numeric:tabular-nums;color:var(--v-muted);contain:layout}
 html.d25-phone .p25-fp-times .cur{color:var(--pink)}
