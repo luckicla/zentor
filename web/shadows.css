@@ -14,6 +14,6 @@ html.no-shadows :is(.burst,.p25-fp-heart){filter:none!important}
    Independent from «Sombras» (html.no-shadows), which removes all of them. */
 html.no-btn-glow :is(.l1,.logo span,.play,.play:active,.desk .play,.pill,.pill:active,.pill.danger,.sfab,.news-ic,
   .p25-fp-play,.p25-mini-play,.lv-playbig,.hm-play,.hm-nowc-pp,.v-play,.v-play-big,.v-play-mid,.v-btn:not(.ghost),.v-btn:not(.ghost):active,.st-get,.st-get:hover){box-shadow:none!important}
-html.no-btn-glow .lfab{box-shadow:0 10px 24px rgba(0,0,0,.35)!important}
-html.no-btn-glow .bv-play{box-shadow:0 10px 40px rgba(0,0,0,.35)!important}
+html.no-btn-glow:not(.no-shadows) .lfab{box-shadow:0 10px 24px rgba(0,0,0,.35)!important}
+html.no-btn-glow:not(.no-shadows) .bv-play{box-shadow:0 10px 40px rgba(0,0,0,.35)!important}
 html.no-btn-glow .burst{filter:none!important}
