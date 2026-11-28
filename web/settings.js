@@ -84,6 +84,7 @@ const DEFAULTS = {
   syncMusic: true,    // phone <-> PC: copy new songs too
   netInfo: true,      // PC: artist photo and bio from the internet
   shadows: true,
+  btnGlow: true,       // coloured shadows / glows of the accent buttons and icons (the logo, play, pills…)
   uiFont: 'grotesk', // font of the whole interface (the song title has its own)
   logoMode: 'zentor', // top logo: zentor | custom | none
   logoText: '',      // off = no shadow anywhere
@@ -431,6 +432,7 @@ const Settings = (() => {
     if (bgCat) { const lk = !!s.coverFull && !isDesk(); bgCat.classList.toggle('off', lk); const sm = bgCat.querySelector('small'); if (sm) sm.textContent = lk ? 'Sin efecto con la portada a lo ancho' : 'Portada, imagen o liso'; }
     root.classList.toggle('no-play-shadow', !s.playShadow);
     root.classList.toggle('no-shadows', !s.shadows);
+    root.classList.toggle('no-btn-glow', !s.btnGlow);
     root.classList.toggle('no-text-shadow', !s.textShadow);
     root.dataset.font = s.font;
     document.querySelector('meta[name=theme-color]')?.setAttribute('content', p.bg);
@@ -929,7 +931,7 @@ window.Perf = Perf;
     $('flatOpts').hidden = s.bg !== 'flat';
     $('logoTextRow').hidden = s.logoMode !== 'custom';
     if (document.activeElement !== $('logoText')) $('logoText').value = s.logoText || '';
-    $('playShadowRow').hidden = $('textShadowRow').hidden = !s.shadows;
+    $('playShadowRow').hidden = $('textShadowRow').hidden = $('btnGlowRow').hidden = !s.shadows;
     if ($('hapticOpts')) $('hapticOpts').hidden = !s.haptics;
     const prev = $('wallPrev');
     prev.classList.toggle('has', !!s.wallVer);
