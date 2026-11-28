@@ -40,7 +40,7 @@ const YouTube = (() => {
     const src = String(a.getAttribute('src') || '');
     const whole = src.replace(/([?&])p=1\b/, '$1p=0').replace(/&(r|t|j)=\d+/g, '');
     if (!/[?&]p=0\b/.test(whole)) return false;
-    onStep?.('Bajando la canción entera para saltar ahí…');
+    onStep?.('Cargando ese trozo…');
     fetch(whole + '&prep=1').then(r => {
       if (!isMine()) return;
       if (!r.ok) throw new Error();
@@ -761,7 +761,7 @@ const YouTube = (() => {
     // what it's doing, step by step (a few seconds of silence look like it hung)
     function steps() {
       clearTimeout(stepT);
-      const list = [[0, 'Buscando en YouTube…'], [2500, 'Sacando el audio…'], [6000, 'Bajando el principio…'], [12000, 'YouTube va lento: sigue bajando…']];
+      const list = [[0, 'Buscando en YouTube…'], [2500, 'Sacando el audio…'], [6000, 'Cargando…'], [12000, 'YouTube va lento: sigue cargando…']];
       const vv = v;
       list.forEach(([ms, m], i) => { if (!i) { step = m; return; } setTimeout(() => { if (v === vv && loading && !(a && a.readyState >= 1)) { step = m; paint(); } }, ms); });
     }
@@ -1667,7 +1667,7 @@ const YouTube = (() => {
       if (wholeThenJump(a, vid, () => this.jumpTo, () => this.vid === vid && this.mode === 'audio', m => {
         if (!m) { this.jumping = null; return; }
         if (m === 'Saltando…') { this._t = this.jumpTo; this.jumping = null; }
-        ZT.toast(m.startsWith('Bajando') ? `${m} (${mmss(t)})` : m, 4000);
+        ZT.toast(m.startsWith('Cargando ese') ? `${m} (${mmss(t)})` : m, 4000);
       })) return;
       this.jumping = null;
       this._t = t;
@@ -1715,7 +1715,7 @@ const YouTube = (() => {
       if (autoplay) a.play().catch(() => {});
       // finding it takes a few seconds (yt-dlp): say so, so nobody taps play again
       clearTimeout(this.loadT);
-      const steps = [[700, 'Buscando la canción en YouTube…'], [3000, 'Sacando el audio de YouTube…'], [7000, 'Bajando el principio…'], [14000, 'YouTube va lento: sigue bajando…']];
+      const steps = [[700, 'Buscando la canción en YouTube…'], [3000, 'Sacando el audio de YouTube…'], [7000, 'Cargando…'], [14000, 'YouTube va lento: sigue cargando…']];
       const say = i => {
         if (i >= steps.length) return;
         this.loadT = setTimeout(() => {
@@ -2000,7 +2000,7 @@ const YouTube = (() => {
     a._jumping = vid;
     const ok = wholeThenJump(a, vid, () => a._jumpTo, () => String(a.getAttribute('src') || '').includes('/ytaudio/' + vid), m => {
       if (!m || m === 'Saltando…') a._jumping = null;
-      if (m) ZT.toast(m.startsWith('Bajando') ? `${m} (${mmss(a._jumpTo)})` : m, 4000);
+      if (m) ZT.toast(m.startsWith('Cargando ese') ? `${m} (${mmss(a._jumpTo)})` : m, 4000);
     });
     if (!ok) a._jumping = null;
     return ok;
@@ -2295,3 +2295,8 @@ const Recs = (() => {
   }
   return { fill, mark, pool, dz };
 })();
+if (typeof I18N !== 'undefined' && I18N.add) I18N.add({
+  'Cargando ese trozo…': ['Loading that part…', 'Carregant aquest tros…'],
+  'Cargando…': ['Loading…', 'Carregant…'],
+  'YouTube va lento: sigue cargando…': ['YouTube is slow: still loading…', 'YouTube va lent: continua carregant…'],
+});

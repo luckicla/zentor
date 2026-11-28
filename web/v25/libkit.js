@@ -89,6 +89,7 @@ const LV = (() => {
   // (another id) and the button goes away. The state (waiting / going / done) is painted from YouTube's own queue.
   const Y = () => (typeof YouTube !== 'undefined' ? YouTube : null);
   const isNet = tr => !!tr && !!tr.yt && String(tr.id).startsWith('yt-');
+  const dlDone = new Set();  // ids of songs whose file came down (the row keeps its old id until the song changes)
   const dlRes = new Map();   // key → a result of the internet (search / page rows)
   const dlLists = new Map(); // key → { name, ids?, results?, started }
   const dlIc = (n, px) => `<span class="lv-dlic">${icon(n, px)}</span><i class="lv-dlring" aria-hidden="true"></i>`;
@@ -96,6 +97,7 @@ const LV = (() => {
     if (!isNet(tr)) return '';
     dlSubscribe();
     const p = Y()?.dlProgress?.(tr.id);
+    if (dlDone.has(tr.id)) return `<button type="button" class="v-ibtn lv-dl done" disabled aria-label="${esc(t('Descargada'))}" title="${esc(t('Descargada'))}"><span class="lv-dlic">${icon('check', 20)}</span></button>`;
     return `<button type="button" class="v-ibtn lv-dl${p != null ? (p < 0 ? ' dling dlwait' : ' dling') : ''}" data-dl="${esc(tr.id)}" ${p > 0 ? `style="--dp:${Math.round(p * 100)}" ` : ''} aria-label="${esc(t('Descargar (sin internet)'))}" title="${esc(t('Descargar (sin internet)'))}">${dlIc('download', 20)}</button>`;
   }
   // a result of a search or of a page (not a song of yours yet): YouTube, or Spotify (found on YouTube)
@@ -104,6 +106,7 @@ const LV = (() => {
     dlRes.set(r.key, r); dlSubscribe();
     const v = r.src === 'youtube' ? r.v : '';
     const p = v ? Y()?.dlProgress?.('yt-' + v) : null;
+    if (v && dlDone.has('yt-' + v)) return `<button type="button" class="v-ibtn lv-dl done" disabled aria-label="${esc(t('Descargada'))}" title="${esc(t('Descargada'))}"><span class="lv-dlic">${icon('check', 20)}</span></button>`;
     return `<button type="button" class="v-ibtn lv-dl${p != null ? (p < 0 ? ' dling dlwait' : ' dling') : ''}" ${p > 0 ? `style="--dp:${Math.round(p * 100)}" ` : ''}data-dlr="${esc(r.key)}"${v ? ` data-dlv="${esc(v)}"` : ''} aria-label="${esc(t('Descargar (sin internet)'))}" title="${esc(t('Descargar (sin internet)'))}">${dlIc('download', 20)}</button>`;
   }
   // the head's general button: o.tracks (songs of the app) or o.results (of the internet). '' if there's nothing to download
@@ -119,16 +122,20 @@ const LV = (() => {
       e = { name, ids, started: true };
     }
     dlLists.set(key, e); dlSubscribe();
-    return `<button type="button" class="v-ibtn lv-act lv-dlall" data-dlall="${esc(key)}" aria-label="${esc(t('Descargar todo'))}" title="${esc(t('Descargar todo'))}">${dlIc('download', 24)}</button>`;
+    const bt = Y()?.dlBatch?.(), going = !!(bt && bt.list === key);
+    return `<button type="button" class="v-btn ghost sm lv-dlall${going ? ' dling' : ''}" data-dlall="${esc(key)}"${going ? ` style="--dp:${bt.pct}"` : ''} aria-label="${esc(t('Descargar todo'))}" title="${esc(t('Descargar todo'))}"><span class="lv-dlic">${icon('download', 18)}</span><span class="lv-dltx">${going ? bt.pct + '%' : esc(t('Descargar'))}</span><i class="lv-dlfill" aria-hidden="true"></i></button>`;
   }
   function paintDl() {
     const y = Y(); if (!y?.dlProgress) return;
+    const doneRow = b => { if (b.classList.contains('done')) return; b.classList.remove('dling', 'dlwait'); b.classList.add('done'); b.disabled = true; b.title = t('Descargada'); b.setAttribute('aria-label', t('Descargada')); b.innerHTML = `<span class="lv-dlic">${icon('check', 20)}</span>`; };
     document.querySelectorAll('.lv-dl[data-dl]').forEach(b => {
+      if (dlDone.has(b.dataset.dl)) { doneRow(b); return; }
       const p = y.dlProgress(b.dataset.dl), on = p != null;
       b.classList.toggle('dling', on); b.classList.toggle('dlwait', on && p < 0);
       if (on) b.style.setProperty('--dp', Math.max(0, Math.round(p * 100))); else b.style.removeProperty('--dp');
     });
     document.querySelectorAll('.lv-dl[data-dlv]').forEach(b => {
+      if (dlDone.has('yt-' + b.dataset.dlv)) { doneRow(b); return; }
       const p = y.dlProgress('yt-' + b.dataset.dlv), on = p != null;
       b.classList.toggle('dling', on); b.classList.toggle('dlwait', on && p < 0);
       if (on) b.style.setProperty('--dp', Math.max(0, Math.round(p * 100))); else b.style.removeProperty('--dp');
@@ -143,6 +150,7 @@ const LV = (() => {
         b.style.setProperty('--dp', bt.pct);
         const tx = `${t('Descargando')} ${Math.min(bt.done + 1, bt.total)} / ${bt.total} · ${bt.pct}%`;
         b.title = tx; b.setAttribute('aria-label', tx);
+        const x = b.querySelector('.lv-dltx'); if (x) x.textContent = `${bt.pct}%`;
         return;
       }
       // everything of it came down: a check (until the view paints itself again)
@@ -151,11 +159,16 @@ const LV = (() => {
       const lb = done ? t('Descargadas') : t('Descargar todo');
       b.title = lb; b.setAttribute('aria-label', lb); b.disabled = done;
       const ic = b.querySelector('.lv-dlic');
-      if (ic) { const want = done ? 'check' : 'download'; if (ic.dataset.ic !== want) { ic.dataset.ic = want; ic.innerHTML = icon(want, 24); } }
+      if (ic) { const want = done ? 'check' : 'download'; if (ic.dataset.ic !== want) { ic.dataset.ic = want; ic.innerHTML = icon(want, 18); } }
+      const x = b.querySelector('.lv-dltx'); if (x) x.textContent = done ? t('Descargadas') : t('Descargar');
+      b.style.removeProperty('--dp');
     });
   }
   let dlSub = false;
-  const dlSubscribe = () => { const y = Y(); if (!dlSub && y?.onDl) { dlSub = true; y.onDl(paintDl); } };
+  const dlSubscribe = () => {
+    const y = Y(); if (dlSub || !y?.onDl) return; dlSub = true; y.onDl(paintDl);
+    y.onDownloaded?.(d => { if (d && d.ok && d.from) { dlDone.add(d.from); paintDl(); } });
+  };
   {
     // (before any view's own click: a button inside a row must not also play the row)
     document.addEventListener('click', async e => {
@@ -351,5 +364,5 @@ const LV = (() => {
 })();
 window.LV = LV;
 I18N.add({
-  'Descargando': ['Downloading', 'Descarregant'], 'Descargadas': ['Downloaded', 'Descarregades'],
+  'Descargando': ['Downloading', 'Descarregant'], 'Descargadas': ['Downloaded', 'Descarregades'], 'Descargada': ['Downloaded', 'Descarregada'], 'Descargar': ['Download', 'Descarrega'],
 });
