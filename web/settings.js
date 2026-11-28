@@ -156,7 +156,7 @@ const DEFAULTS = {
   wrDay: true, wrWeek: true, wrMonth: true, wrQuarter: true, // Wrapped (Ajustes → Estadísticas)
   wrName: '',            // the name your friends see in what you share
   dlFormat: 'auto',     // PC: the format downloads are saved in: auto (as YouTube gives it) | mp3 | m4a | opus | ogg | flac | wav
-  ytAhead: 'cache',      // YouTube: the next songs ahead: off | cache (for a while) | keep (downloaded for good)
+  ytAhead: 'cache',      // YouTube: the next songs ahead: off | cache (for a while: the app's internal cache, never shown as a download nor added to your music) | keep (downloaded for good, only if you choose it)
   ytProgressive: true,   // YouTube: play while it's still coming
   ytAutoQ: true,         // YouTube: lower the quality when the connection is slow
   ytQuality: 'high',     // high | normal | low | min (with ytAutoQ, the most it uses)

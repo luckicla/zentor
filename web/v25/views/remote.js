@@ -33,13 +33,14 @@
           ${r.type === 'album' || r.type === 'single' ? `<span class="lv-num"><span>${i + 1}</span></span>` : `<span class="lv-rart">${icon('note', 18)}${LV.img(x.img)}</span>`}
           <span class="lv-rtx"><b>${esc(x.title)}</b><small>${esc([x.artist, x.album && r.type !== 'album' ? x.album : ''].filter(Boolean).join(' · '))}</small></span>
           <span class="lv-dur">${x.dur ? Mix.fmtTime(x.dur) : ''}</span>
+          ${LV.dlBtnR(x)}
           <button type="button" class="v-ibtn" data-more-r="${esc(x.key)}" aria-label="${esc(t('Más opciones'))}">${icon('more', 20)}</button></div>`;
       const tile = (x, list) => `<div class="lv-tile sr-tile${x.type === 'artist' || x.type === 'profile' ? ' round' : ''}${x.type === 'video' ? ' sr-wide' : ''}" role="button" tabindex="0" data-r="${reg(x, list)}" data-lv-menu>${V25.html.art(x.img, iconOf(x), 'lv-art')}<b>${esc(x.title)}</b><small class="sr-tsub"><span>${esc(S().subline(x, x.type !== 'artist'))}</span></small></div>`;
       el.innerHTML = `<div class="lv-detail rp">${hero({}, '')}<div class="rp-body">${'<div class="lv-skrow"><i></i><span><b></b><small></small></span></div>'.repeat(6)}</div></div>`;
       const paint = () => {
         const p = page, songs = p.tracks || [];
         byKey.clear();
-        const acts = (songs.length ? LV.playBtns(false, `<button type="button" class="v-ibtn lv-act" data-act="saveall" aria-label="${esc(t('Guardar todo en tu música'))}" title="${esc(t('Guardar todo en tu música'))}">${icon('plus', 24)}</button>`) : '')
+        const acts = (songs.length ? LV.playBtns(false, LV.dlAll('r:' + r.key, p.name || r.title, { results: songs }) + `<button type="button" class="v-ibtn lv-act" data-act="saveall" aria-label="${esc(t('Guardar todo en tu música'))}" title="${esc(t('Guardar todo en tu música'))}">${icon('plus', 24)}</button>`) : '')
           + (r.url ? `<button type="button" class="v-ibtn lv-act" data-act="ext" aria-label="${esc(t('Abrir en') + ' ' + S().LABEL[r.src])}" title="${esc(t('Abrir en') + ' ' + S().LABEL[r.src])}">${icon('<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>', 22)}</button>` : '');
         el.innerHTML = `<div class="lv-detail rp">${hero(p, acts)}
           ${p.note ? `<p class="v-hint rp-note">${esc(p.note)}</p>` : ''}

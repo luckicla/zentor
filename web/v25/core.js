@@ -250,6 +250,26 @@ const Mix = (() => {
       await zt()?.reload();
       next ? player.playNext(got) : player.enqueue(got);
     },
+    // «Descargar»: results of the internet (not yet in your music) → they become songs of the app (temporary ones, as when
+    // listened) and come down as files, like Legacy's «Descargar». Returns the ids.
+    async download(results) {
+      const Y = mod('YouTube'); const l = [].concat(results).filter(r => r && r.v); if (!Y || !l.length) return [];
+      const ids = Y.listen(l.map(r => ({ v: r.v, title: r.title, artist: r.artist, album: r.album, dur: r.dur || r.duration || 0 })));
+      await zt()?.reload();
+      ids.forEach(id => Y.download(id));
+      return ids;
+    },
+    // the same for a whole album / list: { key, name, results?, ids? } (the dialog to choose which ones, then the bar)
+    async downloadAll(o) {
+      const Y = mod('YouTube'); if (!Y?.downloadAll || !o) return;
+      let ids = o.ids || [];
+      if (o.results) {
+        const l = o.results.filter(r => r && r.v);
+        ids = Y.listen(l.map(r => ({ v: r.v, title: r.title, artist: r.artist, album: r.album, dur: r.dur || r.duration || 0 })));
+        await zt()?.reload();
+      }
+      Y.downloadAll({ key: o.key, name: o.name, ids });
+    },
     img: ytImg,
   };
 

@@ -117,6 +117,7 @@
             <span class="lv-rtx"><b>${esc(r.title)}</b><small>${S().logo(r.src, 12)}<span>${esc(S().subline(r, !song || r.type === 'video'))}</span></small></span>
             <span class="lv-dur">${r.dur ? Mix.fmtTime(r.dur) : ''}</span>
             ${song ? `<button type="button" class="v-ibtn sr-save${sv ? ' on' : ''}" data-save="${esc(r.key)}" aria-label="${esc(t(sv ? 'Guardada' : 'Guardar en tu música'))}" title="${esc(t(sv ? 'Guardada' : 'Guardar en tu música'))}">${icon(sv ? 'check' : 'plus', 20)}</button>` : icon('<path d="m9 6 6 6-6 6"/>', 18)}
+            ${song ? LV.dlBtnR(r) : ''}
             <button type="button" class="v-ibtn" data-more-r="${esc(r.key)}" aria-label="${esc(t('Más opciones'))}">${icon('more', 20)}</button></div>`;
       };
       const tileOf = (r, list) => `<div class="lv-tile sr-tile${r.type === 'artist' || r.type === 'profile' ? ' round' : ''}${r.type === 'video' ? ' sr-wide' : ''}" role="button" tabindex="0" data-r="${reg(r, list)}" data-lv-menu>

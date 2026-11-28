@@ -287,6 +287,15 @@
     else if (r.src === 'spotify') { const y = await spResolve(r); const yt = Y(); if (!y || !yt) return; ids = yt.listen([y]); await Z()?.reload(); }
     if (ids.length) next ? Mix.playNext(ids) : Mix.enqueue(ids);
   }
+  // «Descargar»: a song from YouTube (or a Spotify one, found on YouTube) down to a file of yours, to listen without internet
+  const downloadable = r => isSong(r) && (r.src === 'youtube' || r.src === 'spotify');
+  async function download(r) {
+    if (!downloadable(r)) return false;
+    const y = r.src === 'youtube' ? ytTrack(r) : await spResolve(r);
+    if (!y || !y.v) return false;
+    await Mix.yt.download(y);
+    return true;
+  }
   const openURL = u => { if (!u) return; if (Mix.android) location.href = u; else window.open(u, '_blank', 'noopener'); };
   const LABEL = { local: 'Tu música', youtube: 'YouTube', spotify: 'Spotify', soundcloud: 'SoundCloud' };
   const TYPE_LABEL = { song: 'Canción', video: 'Vídeo', album: 'Álbum', single: 'Sencillo', playlist: 'Playlist', artist: 'Artista', profile: 'Perfil' };
@@ -300,6 +309,7 @@
       song ? { icon: 'next', label: 'Reproducir a continuación', run: async () => { await enqueue(r, true); Mix.toast(t('La siguiente de la cola')); } } : null,
       song ? { icon: 'queueEnd', label: 'Añadir a la cola', run: async () => { await enqueue(r); Mix.toast(t('Al final de la cola')); } } : null,
       song && !saved(r) ? { icon: 'plus', label: 'Guardar en tu música', run: async () => { if (await save(r)) { Mix.toast(t('Guardada en tu música')); o.onSave?.(); } } } : null,
+      downloadable(r) ? { icon: 'download', label: 'Descargar (sin internet)', run: async () => { if (await download(r)) Mix.toast(t('Descargando…')); } } : null,
       { sep: true },
       r.url ? { icon: r.src === 'youtube' ? 'yt' : 'share', label: `${t('Abrir en')} ${LABEL[r.src]}`, run: () => openURL(r.url) } : null,
       r.url ? { icon: 'copy', label: 'Copiar enlace', run: () => navigator.clipboard?.writeText(r.url).then(() => Mix.toast(t('Enlace copiado')), () => {}) } : null,
@@ -376,7 +386,7 @@
     return bits.join(' · ');
   }
 
-  Mix.sources = { SOURCES, GROUPS, GROUP_OF, LABEL, TYPE_LABEL, fromYT, suggest, search, score, best, merge, play, open, load, save, saveAll, saved, enqueue, menu, logo, subline, fold, isSong, empty };
+  Mix.sources = { SOURCES, GROUPS, GROUP_OF, LABEL, TYPE_LABEL, fromYT, suggest, search, score, best, merge, play, open, load, save, saveAll, saved, enqueue, download, downloadable, menu, logo, subline, fold, isSong, empty };
   Mix.sc = {
     search: (q, n, signal) => SC()?.search(q, n, signal) || Promise.resolve([]),
     play: (list, startId, name) => SC()?.play(list, startId, name),
