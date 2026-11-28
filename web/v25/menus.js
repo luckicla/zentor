@@ -208,7 +208,7 @@
       !isYT && !isSC ? { icon: 'image', label: 'Buscar portada…', run: () => Mix.pickCover(tr) } : null,
       isSC && tr.scUrl ? { icon: 'share', label: 'Abrir en SoundCloud', run: () => { if (Mix.android) location.href = tr.scUrl; else window.open(tr.scUrl, '_blank', 'noopener'); } } : null,
       !isYT && !isSC && tr.artist && tr.artist !== 'Artista desconocido' ? { icon: 'edit', label: 'Intercambiar título y artista', run: () => Mix.swapNames(tr) } : null,
-      isYT && !tr.tmp ? { icon: 'download', label: 'Descargar (sin internet)', run: () => { Mix.download(tr); Mix.toast(t('Descargando…')); } } : null,
+      isYT ? { icon: 'download', label: 'Descargar (sin internet)', run: () => { Mix.download(tr); Mix.toast(t('Descargando…')); } } : null,
       { sep: true },
       isYT || isSC
         ? (!tr.tmp ? { icon: 'trash', label: 'Quitar de MixUp', danger: true, run: async () => { if (await confirm({ title: `${t('¿Quitar')} «${tr.title}»?`, text: 'Sale de tu música, de tus playlists y de Me gusta.', ok: 'Quitar', danger: true })) Mix.deleteTracks([tr]); } } : null)

@@ -959,7 +959,7 @@ const YouTube = (() => {
     const running = new Map(); // v -> AbortController
     const lanes = () => ZT.android ? 1 : 2;
     const done = new Map(); // v -> when it came
-    const mode = () => Settings.get().ytAhead || 'cache';
+    const mode = () => Settings.get().ytAhead || 'off';
     function qOf(i) {
       // (the phone: the one after in low quality, in case you skip; the PC,
       // with room and speed, both as they'll be played)
@@ -1197,7 +1197,9 @@ const YouTube = (() => {
     }
     return `<button class="ibtn round dlall" data-act="dlall" title="Descargar todo (para escucharlas sin internet)" aria-label="Descargar todo">${ICON_DLALL}</button>`;
   }
+  const dlSubs = [];
   function paintDownloads() {
+    dlSubs.forEach(fn => { try { fn(); } catch (e) { console.error(e); } });
     document.querySelectorAll('.it[data-id^="yt-"]').forEach(el => {
       const id = el.dataset.id, on = dlp.has(id);
       el.classList.toggle('dling', on);
@@ -1219,8 +1221,11 @@ const YouTube = (() => {
   let dlBox = null;
   // listId: a playlist, 'songs' (Canciones: all of them) or 'g:album:key' /
   // 'g:artist:key' (an album or an artist)
+  // (2.5: also { key, name, ids } — the songs of an album / list that aren't a playlist of yours; `key`
+  // is what the header's button knows it by)
   function downloadAll(listId) {
-    let l = Playlists.get(listId);
+    if (listId && typeof listId === 'object') { var given = listId; listId = given.key; }
+    let l = given ? { name: given.name || '', tracks: given.ids || [] } : Playlists.get(listId);
     if (!l && listId === 'songs') l = { name: 'Canciones', tracks: ZT.tracks().map(t => t.id) };
     else if (!l && String(listId).startsWith('g:')) {
       const [, kind, ...k] = String(listId).split(':'), key = k.join(':');
@@ -2001,7 +2006,7 @@ const YouTube = (() => {
     return ok;
   }
   return { search, url: (v, whole) => ytURL(v, '', whole), ahead, importTracks, init, seekGrowing, tracks, remove, merge, doc: () => (doc.items.some(i => i.pend) ? { ...doc, items: doc.items.filter(i => !i.pend) } : doc), // (what syncs: not the songs waiting to be downloaded)
-    rawDoc: () => doc, onDownloaded: fn => dlDone.push(fn), setCoverHook: fn => { coverHook = fn; }, dlBusy: id => dlp.has(id), save: items => put(items), open, close, deck, repair, radio: ytmRadio, best, playable, listenHere, listen, download, downloadAll, cancelAll, paintDownloads, dlClass, dlPct, dlSlot, inline, parse, whyNot, recover, findSong, play, keep: v => { const i = tmp.find(x => x.v === v); if (i) put([i]); return !!i; }, hasKey: () => !!key() };
+    rawDoc: () => doc, onDownloaded: fn => dlDone.push(fn), setCoverHook: fn => { coverHook = fn; }, dlBusy: id => dlp.has(id), onDl: fn => { dlSubs.push(fn); }, dlProgress: id => (dlp.has(id) ? dlp.get(id) : null), dlBatch: () => (batch ? { list: batch.list, total: batch.total, done: batch.done, pct: batchPct(), ids: batch.ids } : null), save: items => put(items), open, close, deck, repair, radio: ytmRadio, best, playable, listenHere, listen, download, downloadAll, cancelAll, paintDownloads, dlClass, dlPct, dlSlot, inline, parse, whyNot, recover, findSong, play, keep: v => { const i = tmp.find(x => x.v === v); if (i) put([i]); return !!i; }, hasKey: () => !!key() };
 })();
 
 

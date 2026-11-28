@@ -155,7 +155,7 @@ const DEFAULTS = {
   wrDay: true, wrWeek: true, wrMonth: true, wrQuarter: true, // Wrapped (Ajustes → Estadísticas)
   wrName: '',            // the name your friends see in what you share
   dlFormat: 'auto',     // PC: the format downloads are saved in: auto (as YouTube gives it) | mp3 | m4a | opus | ogg | flac | wav
-  ytAhead: 'cache',      // YouTube: the next songs ahead: off | cache (for a while) | keep (downloaded for good)
+  ytAhead: 'off',        // YouTube: the next songs ahead: off (just listen: streaming) | cache (the next ones come down whole into the app's temporary cache) | keep (downloaded for good)
   ytProgressive: true,   // YouTube: play while it's still coming
   ytAutoQ: true,         // YouTube: lower the quality when the connection is slow
   ytQuality: 'high',     // high | normal | low | min (with ytAutoQ, the most it uses)
@@ -321,6 +321,9 @@ const Settings = (() => {
     // MixUp: its logo is the default icon now (PC and phone), unless one was picked by hand
     if (!s.appIconPicked) s.appIcon = 'mixup';
     // the «Siguiente» line now comes off by default: once, for everyone (it can be turned back on in Ajustes)
+    // listening is just listening: the next YouTube songs no longer come down whole by themselves. Once: the old
+    // default ('cache') goes to 'off'; whoever chose «Descargar» ('keep') keeps it, and «Preparar» can be turned back on in Ajustes
+    if (!s.ytAheadOff) { if (s.ytAhead === 'cache') s.ytAhead = 'off'; s.ytAheadOff = true; }
     if (!s.upNextOff) { s.upNext = false; s.upNextOff = true; }
     if (s.tone === undefined || s.tone === 'auto') { const t = THEMES.find(x => x.id === s.theme); if (t && lum(t.bg) > 0.4 && !s.toneSet) { s.tone = 'light'; } s.toneSet = true; }
     for (const k of ['wallColors', 'coverColors']) if (typeof s[k] === 'boolean') s[k] = s[k] ? 'all' : 'none';

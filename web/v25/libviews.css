@@ -268,3 +268,19 @@ html.d25 .lv-row.on,html.d25 #v25 .lv-grow.v-live{background:rgba(var(--v-accent
   html.d25 .lv-row.on:hover,html.d25 #v25 .lv-grow.v-live:hover{background:rgba(var(--v-accent-rgb),.12)}
   html.d25 .lv-row.lv-pressed,html.d25 .lv-row:active{background:var(--v-surface-2)}
 }
+
+/* «Descargar»: the button of a row (songs of the internet) and the general one of a head. The ring (--dp: 0..100) fills while it comes down */
+html.d25 .lv-dl,html.d25 .lv-dlall{position:relative}
+html.d25 .lv-dl{width:36px;height:36px;flex:none;opacity:.6}
+html.d25 .lv-dl .lv-dlic,html.d25 .lv-dlall .lv-dlic{display:grid;place-items:center;transition:opacity var(--v-fast),transform var(--v-fast)}
+html.d25 .lv-row:hover .lv-dl,html.d25 .lv-dl:focus-visible,html.d25 .lv-dl.dling{opacity:1}
+html.d25 .lv-dl:hover,html.d25 .lv-dlall:hover{color:var(--v-accent)}
+html.d25-pc .lv-row:not(:hover):not(:focus-within) .lv-dl:not(.dling){opacity:0}
+html.d25 .lv-dlring{position:absolute;inset:6px;border-radius:50%;opacity:0;pointer-events:none;background:conic-gradient(var(--v-accent) calc(var(--dp,0) * 1%),rgba(255,255,255,.18) 0);-webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 2.5px),#000 calc(100% - 2px));mask:radial-gradient(farthest-side,transparent calc(100% - 2.5px),#000 calc(100% - 2px))}
+html.d25 :is(.lv-dl,.lv-dlall).dling{color:var(--v-accent)}
+html.d25 :is(.lv-dl,.lv-dlall).dling .lv-dlic{opacity:.45;transform:scale(.7)}
+html.d25 :is(.lv-dl,.lv-dlall).dling .lv-dlring{opacity:1}
+html.d25 :is(.lv-dl,.lv-dlall).dlwait .lv-dlring{animation:lvdlw 1.1s ease-in-out infinite;--dp:30}
+html.d25 .lv-dlall.done{color:var(--v-accent);opacity:1}
+html.d25 .lv-dlall:disabled{cursor:default}
+@keyframes lvdlw{50%{opacity:.3}}
