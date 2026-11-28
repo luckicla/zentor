@@ -268,6 +268,16 @@
     }
     return false;
   }
+  // the id of a result in your music, saving it first if it isn't (to add it to a playlist)
+  async function idsOf(r) {
+    if (!r || !isSong(r)) return [];
+    if (r.src === 'local') return r.track ? [r.track.id] : [];
+    if (!saved(r) && !await save(r)) return [];
+    if (r.src === 'youtube') return ['yt-' + r.v];
+    if (r.src === 'soundcloud') return ['sc-' + String(r.id).replace(/^sc-/, '')];
+    if (r.src === 'spotify') { const y = spCache.get(fold(r.title) + '|' + fold(r.artist)) || await spResolve(r); return y && y.v ? ['yt-' + y.v] : []; }
+    return [];
+  }
   // several songs at once (a page's «Guardar»): YouTube and SoundCloud directly; Spotify, found on YouTube
   async function saveAll(list) {
     const l = (list || []).filter(isSong);
@@ -309,6 +319,7 @@
       song ? { icon: 'next', label: 'Reproducir a continuación', run: async () => { await enqueue(r, true); Mix.toast(t('La siguiente de la cola')); } } : null,
       song ? { icon: 'queueEnd', label: 'Añadir a la cola', run: async () => { await enqueue(r); Mix.toast(t('Al final de la cola')); } } : null,
       song && !saved(r) ? { icon: 'plus', label: 'Guardar en tu música', run: async () => { if (await save(r)) { Mix.toast(t('Guardada en tu música')); o.onSave?.(); } } } : null,
+      song && V25.addItems ? { icon: 'addList', label: 'Añadir a una playlist', sub: () => V25.addItems(async () => { const l = await idsOf(r); o.onSave?.(); return l; }) } : null,
       downloadable(r) ? { icon: 'download', label: 'Descargar (sin internet)', run: async () => { if (await download(r)) Mix.toast(t('Descargando…')); } } : null,
       { sep: true },
       r.url ? { icon: r.src === 'youtube' ? 'yt' : 'share', label: `${t('Abrir en')} ${LABEL[r.src]}`, run: () => openURL(r.url) } : null,
