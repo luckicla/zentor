@@ -141,7 +141,7 @@
             <button type="button" class="v-legacy ibtn pc-new" data-act="full" aria-label="Pantalla «Sonando»" title="Pantalla «Sonando» (F)">${ic('expand', 17)}</button>
           </div>
           <div class="vol pc-volrow"><button type="button" data-act="mute" aria-label="Silenciar" title="Silenciar (M)">${iconOf('btnMute')}</button>
-            <input type="range" min="0" max="1" step="0.01" aria-label="Volumen"><output>80%</output></div>
+            <input type="range" min="0" max="1" step="0.001" aria-label="Volumen"><output>80%</output></div>
         </div>
       </div>`;
       const $ = s => el.querySelector(s);
@@ -190,12 +190,16 @@
       setObs?.observe(document.getElementById('settings'), { attributes: true, attributeFilter: ['class'] });
       mirrors.push(() => setObs?.disconnect());
 
+      // The slider is a curve (volume = position²): the low end gets most of its length — before,
+      // with ~110 px for 0–100 %, under a few % each pixel was 1–2 % and it went from 2 % to 0.
       // (Legacy's volume slider paints its fill from --p, like app.js's paintVol)
+      const v2p = v => Math.sqrt(Math.max(0, v)), p2v = p => Math.round(p * p * 1000) / 1000;
+      const pct = v => (v > 0 && v < 0.1 ? Math.round(v * 1000) / 10 : Math.round(v * 100)) + '%';
       function paintVol(x, muted) {
-        vol.style.setProperty('--p', Math.round(x * 100) + '%');
+        vol.style.setProperty('--p', (v2p(x) * 100).toFixed(1) + '%');
         vol.classList.toggle('is-muted', !!muted || !x);
-        vol.setAttribute('aria-valuetext', Math.round(x * 100) + '%');
-        volOut.textContent = Math.round(x * 100) + '%';
+        vol.setAttribute('aria-valuetext', pct(x));
+        volOut.textContent = pct(x);
       }
       function paint() {
         const s = Mix.state(), t = s.track;
@@ -213,8 +217,8 @@
         like.classList.toggle('on', s.liked); like.setAttribute('aria-pressed', s.liked);
         like.hidden = $('[data-act="menu"]').hidden = !t;
         const v = s.muted ? 0 : s.volume;
-        if (document.activeElement !== vol) vol.value = v;
-        paintVol(+vol.value, s.muted);
+        if (document.activeElement !== vol) vol.value = v2p(v);
+        paintVol(v, s.muted);
         wave.refresh();
         tools();
       }
@@ -262,8 +266,9 @@
           default: Mix[k]?.();
         }
       };
-      vol.addEventListener('input', () => { const x = +vol.value; Mix.setVolume(x); if (x > 0 && Mix.state().muted) Mix.mute(false); paintVol(x, false); });
-      $('.pc-volrow').addEventListener('wheel', e => { e.preventDefault(); Mix.setVolume(Mix.volume() + (e.deltaY < 0 ? 0.05 : -0.05)); }, { passive: false });
+      vol.addEventListener('input', () => { const x = p2v(+vol.value); Mix.setVolume(x); if (x > 0 && Mix.state().muted) Mix.mute(false); paintVol(x, false); });
+      // (the wheel: 5 % at a time, 1 % under 10 %)
+      $('.pc-volrow').addEventListener('wheel', e => { e.preventDefault(); const v = Mix.volume(), up = e.deltaY < 0, st = (up ? v >= 0.1 : v > 0.1) ? 0.05 : 0.01; Mix.setVolume(Math.round((v + (up ? st : -st)) * 100) / 100); }, { passive: false });
 
       offs = [Mix.on('track', paint), Mix.on('state', paint), Mix.on('time', time), Mix.on('plugins', tools), PC25.onPrefs(tools), V25.fullPlayer.onChange(tools),
         Mix.on('settings', () => { wave.refresh(); tools(); paintSet(); }), Mix.on('account', paintSet), () => mirrors.forEach(f => f()), () => wave.destroy()];
