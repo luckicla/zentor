@@ -268,7 +268,22 @@
       };
       vol.addEventListener('input', () => { const x = p2v(+vol.value); Mix.setVolume(x); if (x > 0 && Mix.state().muted) Mix.mute(false); paintVol(x, false); });
       // (the wheel: 5 % at a time, 1 % under 10 %)
-      $('.pc-volrow').addEventListener('wheel', e => { e.preventDefault(); const v = Mix.volume(), up = e.deltaY < 0, st = (up ? v >= 0.1 : v > 0.1) ? 0.05 : 0.01; Mix.setVolume(Math.round((v + (up ? st : -st)) * 100) / 100); }, { passive: false });
+      // (fine wheels and touchpads send many small events: they add up to one step per notch — ~100
+      // px —, and each step starts from the last value set here, not from a volume not updated yet)
+      let wAcc = 0, wVol = null, wT = 0;
+      $('.pc-volrow').addEventListener('wheel', e => {
+        e.preventDefault();
+        if (Date.now() - wT > 400) { wVol = Mix.volume(); wAcc = 0; }
+        wT = Date.now();
+        wAcc += e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY;
+        while (Math.abs(wAcc) >= 50) {
+          const up = wAcc < 0; wAcc += up ? 100 : -100; if (Math.abs(wAcc) < 50) wAcc = 0;
+          const st = (up ? wVol >= 0.1 : wVol > 0.1) ? 0.05 : 0.01;
+          wVol = Math.min(1, Math.max(0, Math.round((wVol + (up ? st : -st)) * 100) / 100));
+        }
+        Mix.setVolume(wVol); if (wVol > 0 && Mix.state().muted) Mix.mute(false);
+        vol.value = v2p(wVol); paintVol(wVol, false);
+      }, { passive: false });
 
       offs = [Mix.on('track', paint), Mix.on('state', paint), Mix.on('time', time), Mix.on('plugins', tools), PC25.onPrefs(tools), V25.fullPlayer.onChange(tools),
         Mix.on('settings', () => { wave.refresh(); tools(); paintSet(); }), Mix.on('account', paintSet), () => mirrors.forEach(f => f()), () => wave.destroy()];
