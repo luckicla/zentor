@@ -149,7 +149,8 @@
         body.innerHTML = ''; body.className = 'lv-body';
         if (s.groups) {
           sum.innerHTML = '';
-          const kind = s.groups, grid = getView(sec) === 'grid', withCreate = kind === 'playlist' && !filter;
+          // («Crear playlist» as a card only when there's no playlist at all: otherwise the + up top does it)
+          const kind = s.groups, grid = getView(sec) === 'grid', withCreate = kind === 'playlist' && !filter && !items.length;
           if (!items.length && !withCreate) { body.innerHTML = V25.html.empty(filter ? t('Nada con ese filtro') : kind === 'album' ? t('Aún no hay álbumes') : t('Aún no hay artistas'), s.icon); return; }
           const host = document.createElement('div'); body.append(host);
           const n = items.length + (withCreate ? 1 : 0);

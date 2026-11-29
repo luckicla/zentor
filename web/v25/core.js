@@ -191,7 +191,7 @@ const Mix = (() => {
     // (libviews) the songs of a playlist in a new order (all of them, or the ones shown: the rest keep their places)
     reorder: (id, list) => P()?.reorder(id, ids(list)),
     // its own picture: `file` (a File / Blob) or, without it, the file picker. Not on Android (like Legacy)
-    canCover: () => !ANDROID,
+    canCover: () => true, // (Android too: its server keeps them — LocalServer /plcover — and the WebView opens the file picker)
     async setCover(id, file) {
       if (!file) file = await new Promise(res => { const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*'; i.onchange = () => res(i.files[0] || null); i.click(); });
       if (!file) return false;
