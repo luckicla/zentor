@@ -8,7 +8,7 @@
 //   f.following()  → false while the user is reading: don't scroll by yourself
 //   f.resume()     f.reset()     f.place()
 window.LyrFollow = (() => {
-  const RESUME_MS = 8000, USER_MS = 1200;
+  const RESUME_MS = 8000, USER_MS = 1200, WHEEL_MS = 350;
   const ICON = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>';
   const tx = s => { try { return typeof I18N !== 'undefined' && I18N.t ? I18N.t(s) : s; } catch { return s; } };
 
@@ -53,16 +53,25 @@ window.LyrFollow = (() => {
     }
     function reset() { clearTimeout(timer); timer = 0; following = true; show(false); }
 
-    // the user moves it: only real scrolling counts (a finger over a box that can't scroll is not reading)
-    const user = () => { userT = Date.now(); };
-    sc.addEventListener('wheel', user, { passive: true });
-    sc.addEventListener('touchstart', () => { touching = true; user(); }, { passive: true });
-    sc.addEventListener('touchmove', user, { passive: true });
-    sc.addEventListener('touchend', () => { touching = false; user(); }, { passive: true });
-    sc.addEventListener('touchcancel', () => { touching = false; user(); }, { passive: true });
+    // the user moves it: only real scrolling counts (a finger over a box that can't scroll, or a tap on a line, is not
+    // reading). A scroll event pauses the follow only right after a gesture that really moves the box: otherwise
+    // our own smooth scroll (e.g. the line changes just after a tap, or after a wheel against the top) would
+    // be taken for the user's.
+    const user = ms => { userT = Date.now(); userMs = ms || USER_MS; };
+    let moved = false, userMs = USER_MS;
+    sc.addEventListener('wheel', e => {
+      // (wheel against the end of the box: it doesn't scroll)
+      const d = e.deltaY;
+      if (!d || (d < 0 && sc.scrollTop <= 0) || (d > 0 && sc.scrollTop + sc.clientHeight >= sc.scrollHeight - 1)) return;
+      user(WHEEL_MS);
+    }, { passive: true });
+    sc.addEventListener('touchstart', () => { touching = true; moved = false; }, { passive: true });
+    sc.addEventListener('touchmove', () => { moved = true; user(); }, { passive: true });
+    sc.addEventListener('touchend', () => { touching = false; if (moved) user(); }, { passive: true });
+    sc.addEventListener('touchcancel', () => { touching = false; if (moved) user(); }, { passive: true });
     sc.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse' && e.target === sc && e.offsetX >= sc.clientWidth) user(); }, { passive: true });
     sc.addEventListener('keydown', e => { if (/^(PageUp|PageDown|ArrowUp|ArrowDown|Home|End| )$/.test(e.key)) user(); }, { passive: true });
-    sc.addEventListener('scroll', () => { if (touching || Date.now() - userT < USER_MS) pause(); }, { passive: true });
+    sc.addEventListener('scroll', () => { if ((touching && moved) || Date.now() - userT < userMs) pause(); }, { passive: true });
     // a tap on a line (it seeks there): back to following
     sc.addEventListener('click', e => { if (!following && e.target.closest('p[data-i],p[data-li]')) resume(false); });
     if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => place()).observe(host);
