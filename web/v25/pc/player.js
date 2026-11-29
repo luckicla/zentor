@@ -38,7 +38,9 @@
     const cx = cv.getContext('2d');
     let drag = false, hover = -1;
     const style = () => (typeof o.style === 'function' ? o.style() : Mix.settings.get().wave) || 'wave';
-    const prog = () => { const d = Mix.duration(); return d ? Math.min(1, Mix.position() / d) : 0; };
+    // (while you drag it, the bar shows where you are: the song jumps there once, when you let go)
+    let dragX = -1;
+    const prog = () => { if (drag && dragX >= 0) return dragX; const d = Mix.duration(); return d ? Math.min(1, Mix.position() / d) : 0; };
     const rr = (x, y, w, h, r) => { cx.beginPath(); if (r && cx.roundRect) cx.roundRect(x, y, w, h, r); else cx.rect(x, y, w, h); cx.fill(); };
     function draw() {
       if (!cv.isConnected || document.hidden) return;
@@ -78,10 +80,20 @@
     }
     const at = e => { const r = cv.getBoundingClientRect(); return Math.min(1, Math.max(0, (e.clientX - r.left) / (r.width || 1))); };
     const seekTo = x => { const d = Mix.duration() || Mix.track()?.duration || 0; if (d) Mix.seek(x * d); };
-    cv.addEventListener('pointerdown', e => { if (e.button !== 0) return; drag = true; cv.setPointerCapture(e.pointerId); seekTo(at(e)); });
-    cv.addEventListener('pointermove', e => { if (drag) seekTo(at(e)); else { hover = at(e); if (style() === 'wave') draw(); } cv.title = Mix.fmtTime(at(e) * Mix.duration()); });
-    cv.addEventListener('pointerleave', () => { hover = -1; if (style() === 'wave') draw(); });
-    const up = () => { drag = false; };
+    // Dragging: before, every move of the mouse made the song jump (dozens a second): with a YouTube
+    // song each jump loaded again, and the mark went back and forth between the mouse and the song.
+    // Now the mark and the time follow the mouse, and the song jumps once, where you let go.
+    const scrub = x => { dragX = x; draw(); o.onScrub?.(x); };
+    cv.addEventListener('pointerdown', e => { if (e.button !== 0) return; drag = true; cv.setPointerCapture(e.pointerId); scrub(at(e)); });
+    cv.addEventListener('pointermove', e => { if (drag) scrub(at(e)); else { hover = at(e); if (style() === 'wave') draw(); } cv.title = Mix.fmtTime(at(e) * Mix.duration()); });
+    cv.addEventListener('pointerleave', () => { hover = -1; if (style() === 'wave' && !drag) draw(); });
+    const up = e => {
+      if (!drag) return;
+      const x = e && e.type === 'pointerup' ? at(e) : dragX;
+      drag = false; dragX = -1;
+      if (e && e.type === 'pointercancel') { draw(); return; }
+      seekTo(x); draw(); o.onScrub?.(-1);
+    };
     cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
     cv.addEventListener('keydown', e => {
       if ((e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') || e.ctrlKey || e.metaKey) return;
@@ -133,7 +145,7 @@
         </div>
       </div>`;
       const $ = s => el.querySelector(s);
-      const wave = PC25.wave($('.pc-wavebox'));
+      const wave = PC25.wave($('.pc-wavebox'), { onScrub: x => { if (x >= 0) $('.cur').textContent = Mix.fmtTime(x * (Mix.duration() || 0)); else time(); } });
       const vol = $('.pc-volrow input'), volOut = $('.pc-volrow output');
 
       /* ---- Legacy's buttons: mirrored ---- */
@@ -216,6 +228,7 @@
       }
       function time() {
         const p = Mix.position(), d = Mix.duration();
+        if (wave.dragging()) return; // (dragging: the time is the one under the mouse)
         $('.cur').textContent = Mix.fmtTime(p);
         // Legacy shows what's left; a click shows the total
         $('.left').textContent = PC25.prefs.remaining === false || !d ? Mix.fmtTime(d) : '-' + Mix.fmtTime(Math.max(0, d - p));

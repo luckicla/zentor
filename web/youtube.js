@@ -124,7 +124,10 @@ const YouTube = (() => {
       if (it.sp) clean.sp = String(it.sp);
       if (it.pend) clean.pend = String(it.pend);
       const old = doc.items.find(i => i.v === it.v);
-      if (old) Object.assign(old, clean); else { doc.items.push({ ...clean, added: +it.addedAt > 0 ? +it.addedAt : Date.now() }); n++; }
+      // (saved again by you, not restored with its old date: «re» = now, so it wins over a removal
+      // the other device did after its first «added» — before, the sync took it out again at once)
+      if (old) { Object.assign(old, clean); if (!(+it.addedAt > 0)) old.re = Date.now(); }
+      else { doc.items.push({ ...clean, added: +it.addedAt > 0 ? +it.addedAt : Date.now() }); n++; }
       // added again on purpose: newer than its removal, so it stays
       if (doc.goneAt && it.v in doc.goneAt) delete doc.goneAt[it.v];
       if (doc.gone) doc.gone = doc.gone.filter(v => v !== it.v);
@@ -185,8 +188,10 @@ const YouTube = (() => {
     // removed stays). The old list without dates ("gone") doesn't remove anything.
     const goneAt = { ...(doc.goneAt || {}) };
     for (const [v, t] of Object.entries(other.goneAt || {})) if (!(goneAt[v] >= t)) goneAt[v] = t;
-    const keep = it => !(goneAt[it.v] > (it.added || 0));
+    const keep = it => !(goneAt[it.v] > Math.max(it.added || 0, it.re || 0));
     for (const it of other.items) if (it && it.v && !has(it.v) && keep(it)) doc.items.push(it);
+    // (the same song on both: the latest «saved again» travels too)
+    for (const it of other.items) { const m = it && it.re && doc.items.find(x => x.v === it.v); if (m && !(m.re >= it.re)) m.re = it.re; }
     doc.items = doc.items.filter(keep);
     doc.goneAt = goneAt;
     // the old list without dates: kept only so repair() doesn't bring those back
