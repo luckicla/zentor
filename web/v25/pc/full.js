@@ -23,7 +23,7 @@
       <div class="pc-ftop">
         <button type="button" class="v-legacy ibtn pc-fclose" data-act="close" aria-label="Cerrar «Sonando»" title="Cerrar (Esc)">${ic('down', 22)}</button>
         <div class="pc-ffrom"><small>${esc(Mix.t('Sonando desde'))}</small><b></b></div>
-        <div class="pc-fside">${V25.html.seg([['lyrics', Mix.t('Letra')], ['queue', Mix.t('A continuación')]], 'lyrics', 'data-fside')}</div>
+        <div class="pc-fside">${V25.html.seg([['lyrics', Mix.t('Letra')], ['queue', Mix.t('A continuación')]], 'lyrics', 'data-fside')}${window.LyricStyles ? LyricStyles.button('pc-lysbtn') : ''}</div>
       </div>
       <div class="pc-fmain">
         <div class="pc-fleft">
@@ -95,6 +95,7 @@
     /* ---- beside: the lyrics, or what's next ---- */
     function paintSide() {
       el.querySelectorAll('[data-fside]').forEach(b => b.classList.toggle('sel', b.dataset.fside === side));
+      el.querySelector('.pc-fside').dataset.side = side;
       if (side === 'lyrics') { lyrKey = ''; lyrics(true); } else upNext();
     }
     function lyrics(force) {

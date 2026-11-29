@@ -185,7 +185,7 @@
 
   // the quick picker: a sheet over the lyrics
   function open() {
-    const html = `<div class="lys-sheet">${gridHTML()}<h4>Alineación</h4><div class="lys-al">${alignBtns()}</div></div>`;
+    const html = `<div class="lys-sheet">${gridHTML()}<h4>Alineación</h4><div class="lys-al${root.classList.contains('d25') ? ' v-seg' : ''}">${alignBtns()}</div></div>`;
     if (root.classList.contains('d25') && typeof V25 !== 'undefined' && V25.sheet && !window.Lyrics?.isOpen()) {
       V25.sheet({ title: I18N.t('Estilo de la letra'), body: el => { el.innerHTML = html; bind(el); } });
       return;
@@ -197,6 +197,17 @@
     sh.insertAdjacentHTML('beforeend', html);
     bind(sh.querySelector('.lys-sheet'));
   }
+
+  // «Estilo» buttons of 2.5 (PC right column and big «Sonando», the phone's lyrics card): any element with
+  // data-lys-open opens the picker (and turns the plugin on first, or the style would have no effect)
+  const BRUSH = '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M14 6l4 4"/>';
+  const button = (cls = '') => `<button type="button" class="${cls ? cls + ' ' : ''}lys-open" data-lys-open aria-label="${esc(I18N.t('Estilo de la letra'))}" title="${esc(I18N.t('Estilo de la letra'))}">${svg(BRUSH, 15)}<span>${esc(I18N.t('Estilo'))}</span></button>`;
+  document.addEventListener('click', e => {
+    const b = e.target.closest?.('[data-lys-open]'); if (!b) return;
+    e.preventDefault(); e.stopPropagation();
+    if (!isOn()) { try { Plugins.setEnabled('livelyrics', true); } catch {} }
+    open();
+  }, true);
 
   // a button in the head of the lyrics panel (Legacy, and the full-screen lyrics of 2.5)
   function addButton() {
@@ -237,10 +248,11 @@
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
 
-  window.LyricStyles = { list: () => STYLES.map(s => ({ ...s })), style: styleId, align: alignId, set: id => save({ style: id }), setAlign: a => save({ align: a }), page, open };
+  window.LyricStyles = { list: () => STYLES.map(s => ({ ...s })), style: styleId, align: alignId, set: id => save({ style: id }), setAlign: a => save({ align: a }), page, open, button };
 
   I18N.add({
     'Estilo de la letra': ['Lyrics style', 'Estil de la lletra'],
+    'Estilo': ['Style', 'Estil'],
     'Alineación': ['Alignment', 'Alineació'],
     'Automática: la de cada estilo': ['Automatic: each style\'s own', 'Automàtica: la de cada estil'],
     'Automática': ['Automatic', 'Automàtica'], 'Izquierda': ['Left', 'Esquerra'], 'Centro': ['Centre', 'Centre'], 'Derecha': ['Right', 'Dreta'],

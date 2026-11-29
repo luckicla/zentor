@@ -464,3 +464,16 @@ html.d25.d25-pc .pc-navedit{position:absolute;top:2px;right:2px;width:28px;heigh
 html.d25.d25-pc .pc-nav:hover .pc-navedit,html.d25.d25-pc .pc-navedit:focus-visible{opacity:.7}
 html.d25.d25-pc .pc-navedit:hover{opacity:1}
 html.d25.d25-pc .pc-side-mini .pc-navedit,html.d25.d25-pc .pc-side-mini .pc-plplay{display:none}
+
+/* «Estilo» (lyrics styles, plugins/lyricstyles.js): in the right column's head (Letra tab only), beside «Sonando»'s seg and in its «Letra» card */
+html.d25.d25-pc .pc-lysbtn{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 11px;border-radius:999px;background:rgba(var(--paper-rgb),.1);color:var(--paper);font-family:var(--f-cond);font-size:12px;font-weight:700;white-space:nowrap;cursor:pointer;flex:none}
+html.d25.d25-pc .pc-lysbtn:hover{background:rgba(var(--paper-rgb),.18);color:var(--acid)}
+html.d25.d25-pc .pc-lysbtn svg{flex:none}
+html.d25.d25-pc .pc-rhead>.pc-lysbtn{padding:0 9px}
+html.d25.d25-pc .pc-rhead:has(>.pc-lysbtn) .v-seg{flex:1 1 auto;min-width:0}
+html.d25.d25-pc .pc-rhead .v-seg button{padding:0 10px}
+html.d25.d25-pc .pc-rhead:not([data-tab="lyrics"])>.pc-lysbtn{display:none}
+html.d25.d25-pc .pc-rlyr h4{display:flex;align-items:center;justify-content:space-between;gap:8px}
+html.d25.d25-pc .pc-rlyr h4 .pc-lysbtn{height:24px;padding:0 9px;font-size:10px;letter-spacing:1px;text-transform:uppercase}
+html.d25.d25-pc .pc-fside{display:flex;align-items:center;gap:8px}
+html.d25.d25-pc .pc-fside:not([data-side="lyrics"]) .pc-lysbtn{display:none}
