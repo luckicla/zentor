@@ -94,7 +94,9 @@ const Playlists = (() => {
     async load() {
       try {
         const d = await (await fetch('/api/playlists', { cache: 'no-store' })).json();
-        data = { liked: Array.isArray(d.liked) ? d.liked : [], lists: Array.isArray(d.lists) ? d.lists : [] };
+        const uniq = a => [...new Set(Array.isArray(a) ? a : [])];
+        // (a song twice in a list: once — see removeTrack)
+        data = { liked: uniq(d.liked), lists: Array.isArray(d.lists) ? d.lists.map(l => ({ ...l, tracks: uniq(l.tracks) })) : [] };
         shadow = JSON.stringify(data);
       } catch {}
       emit();
@@ -110,7 +112,8 @@ const Playlists = (() => {
     raw: () => JSON.parse(JSON.stringify(data)),
     // the whole thing at once (sync with the PC)
     replace(d) {
-      const nd = { liked: Array.isArray(d.liked) ? d.liked : [], lists: Array.isArray(d.lists) ? d.lists : [] };
+      const uniq = a => [...new Set(Array.isArray(a) ? a : [])];
+      const nd = { liked: uniq(d.liked), lists: Array.isArray(d.lists) ? d.lists.map(l => ({ ...l, tracks: uniq(l.tracks) })) : [] };
       if (JSON.stringify(nd) === JSON.stringify(data)) return;
       data = nd;
       shadow = JSON.stringify(data); // (the sync's doing, or a repair: not the person's)
@@ -167,8 +170,12 @@ const Playlists = (() => {
     removeTrack(id, trackId) {
       const l = id === 'liked' ? { tracks: data.liked } : find(id);
       if (!l) return;
-      const i = l.tracks.indexOf(trackId);
-      if (i >= 0) { l.tracks.splice(i, 1); save(); }
+      // (every time it's there: a song saved twice in a playlist — after a sync, a download that
+      // swapped it… — showed once, and taking it out left the other: it stayed, and a tap on it
+      // played another song, the positions being off by one)
+      const n = l.tracks.length;
+      const keep = l.tracks.filter(x => x !== trackId);
+      if (keep.length !== n) { l.tracks.splice(0, n, ...keep); save(); }
     },
   };
 })();

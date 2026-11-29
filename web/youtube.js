@@ -126,7 +126,12 @@ const YouTube = (() => {
       const old = doc.items.find(i => i.v === it.v);
       // (saved again by you, not restored with its old date: «re» = now, so it wins over a removal
       // the other device did after its first «added» — before, the sync took it out again at once)
-      if (old) { Object.assign(old, clean); if (!(+it.addedAt > 0)) old.re = Date.now(); }
+      if (old) {
+        Object.assign(old, clean);
+        // saved by you: a normal YouTube song from now on — not one «pending to download» of the
+        // library copy (plugins/gdrive-copy.js), which came down by itself and swapped it for the file
+        if (!(+it.addedAt > 0)) { old.re = Date.now(); if (!it.pend) delete old.pend; }
+      }
       else { doc.items.push({ ...clean, added: +it.addedAt > 0 ? +it.addedAt : Date.now() }); n++; }
       // added again on purpose: newer than its removal, so it stays
       if (doc.goneAt && it.v in doc.goneAt) delete doc.goneAt[it.v];
