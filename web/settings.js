@@ -94,6 +94,7 @@ const DEFAULTS = {
   logoColors: null,   // six colours (Z E N T O R) when logo is 'custom'
   flatGlow: 0.6,      // with bg 'flat': how much the accent colours light it up
   radius: 14,
+  radiusFine: false,   // show the fine slider for the corners next to «Esquinas»
   tilt: true,
   font: 'vt',
   scan: false,
@@ -929,6 +930,7 @@ window.Perf = Perf;
     $('wallOpts').hidden = s.bg !== 'wall';
     $('coverOpts').hidden = s.bg !== 'cover';
     $('flatOpts').hidden = s.bg !== 'flat';
+    $('fineRow').hidden = !s.radiusFine;
     $('logoTextRow').hidden = s.logoMode !== 'custom';
     if (document.activeElement !== $('logoText')) $('logoText').value = s.logoText || '';
     $('playShadowRow').hidden = $('textShadowRow').hidden = $('btnGlowRow').hidden = !s.shadows;

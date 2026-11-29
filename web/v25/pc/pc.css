@@ -12,7 +12,7 @@
 html.d25.d25-pc .v25{
   --pc-gap:8px; --pc-r:var(--v-r-l);
   /* concentric inside the panels: panel radius minus the gap to its edge (menu 10px, bar art 12px), never below 0 */
-  --pc-ri:max(0px,calc(var(--pc-r) - 10px)); --pc-ra:min(20px,max(0px,calc(var(--pc-r) - 12px)));
+  --pc-ri:max(0px,calc(var(--pc-r) - 10px)); --pc-ra:min(20px,var(--pc-r),max(calc(var(--pc-r) - 12px),calc(var(--r,14px) * .6)));
   --pc-line:rgba(var(--paper-rgb),.08);
   --pc-panel:rgba(var(--ink-rgb),var(--main-a,.72));
   grid-template:"top top top" var(--v-top-h) "side main right" minmax(0,1fr) "player player player" auto / var(--pc-side-w,264px) minmax(0,1fr) auto;
