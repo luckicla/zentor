@@ -4246,8 +4246,9 @@ const TitleBar = (() => {
     if (!c || e.touches.length > 1 || e.target.closest('input[type=range]')) return;
     if (scrolledInside(e.target, c)) return;
     card = c; y0 = e.touches[0].clientY; x0 = e.touches[0].clientX; dy = 0; dragging = false;
+    c.addEventListener('touchmove', move, { passive: false }); // (non-passive only on the card, and only during the gesture)
   }, { passive: true });
-  document.addEventListener('touchmove', e => {
+  function move(e) {
     if (!card) return;
     const d = e.touches[0].clientY - y0, dx = Math.abs(e.touches[0].clientX - x0);
     if (!dragging) {
@@ -4259,10 +4260,11 @@ const TitleBar = (() => {
     dy = Math.max(0, d);
     card.style.transform = `translateY(${dy}px)`;
     e.preventDefault();
-  }, { passive: false });
+  }
   const end = () => {
     if (!card) return;
     const c = card; card = null;
+    c.removeEventListener('touchmove', move);
     if (!dragging) return;
     c.style.transition = '';
     if (dy > Math.min(140, c.offsetHeight * 0.25)) {

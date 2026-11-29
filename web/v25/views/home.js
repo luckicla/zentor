@@ -551,7 +551,8 @@
       }
       function updateArrows() { requestAnimationFrame(() => { if (!dead) el.querySelectorAll('.hm-row').forEach(arrowsOf); }); }
       // (el is the content slot, shared by every view: the listener goes away on unmount)
-      const onRowScroll = e => { if (e.target.classList?.contains('hm-row')) arrowsOf(e.target); };
+      let rowRaf = 0; // una lectura de layout por fotograma como mucho, para no frenar el desplazamiento con el dedo
+      const onRowScroll = e => { const r = e.target; if (!r.classList?.contains('hm-row') || rowRaf) return; rowRaf = requestAnimationFrame(() => { rowRaf = 0; if (!dead) arrowsOf(r); }); };
       el.addEventListener('scroll', onRowScroll, true);
       const onResize = () => updateArrows();
       addEventListener('resize', onResize);

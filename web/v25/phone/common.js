@@ -74,12 +74,17 @@ const P25 = (() => {
   function swipe(el, o) {
     let p = null, lastX = 0, lastY = 0, lastT = 0;
     const onStart = e => {
-      if (e.touches.length > 1) { if (p) { const q = p; p = null; o.cancel?.(q); } return; }
+      if (e.touches.length > 1) { if (p) { const q = p; p = null; off(); o.cancel?.(q); } return; }
       const t = e.touches[0];
       p = { x0: t.clientX, y0: t.clientY, dx: 0, dy: 0, axis: null, vx: 0, vy: 0, target: e.target, t0: performance.now(), e };
-      if (o.start && o.start(e, p) === false) { p = null; return; }
+      if (o.start && o.start(e, p) === false) { p = null; off(); return; }
       lastX = t.clientX; lastY = t.clientY; lastT = p.t0;
+      // touchmove is non-passive (we may preventDefault) only while a gesture of ours is live: a permanent
+      // non-passive listener on `document` makes every scroll of the page wait for the main thread
+      if (!on) { el.addEventListener('touchmove', onMove, { passive: false }); on = true; }
     };
+    let on = false;
+    const off = () => { if (on) { el.removeEventListener('touchmove', onMove); on = false; } };
     const onMove = e => {
       if (!p) return;
       const t = e.touches[0];
@@ -90,22 +95,21 @@ const P25 = (() => {
       if (!p.axis) {
         if (Math.hypot(p.dx, p.dy) < 10) return;
         p.axis = Math.abs(p.dx) > Math.abs(p.dy) ? 'x' : 'y';
-        if (o.lock && o.lock(p) === false) { p = null; return; }
+        if (o.lock && o.lock(p) === false) { p = null; off(); return; }
       }
       if (e.cancelable && o.prevent?.(p)) e.preventDefault();
       o.move?.(p);
     };
     const onEnd = () => {
       if (!p) return;
-      const q = p; p = null;
+      const q = p; p = null; off();
       // (a finger resting still at the end isn't a fling)
       if (performance.now() - lastT > 90) { q.vx = 0; q.vy = 0; }
       o.end?.(q);
     };
     el.addEventListener('touchstart', onStart, { passive: true });
-    el.addEventListener('touchmove', onMove, { passive: false });
     el.addEventListener('touchend', onEnd, { passive: true });
-    el.addEventListener('touchcancel', () => { if (p) { const q = p; p = null; o.cancel ? o.cancel(q) : o.end?.({ ...q, dx: 0, dy: 0, vx: 0, vy: 0, cancelled: true }); } }, { passive: true });
+    el.addEventListener('touchcancel', () => { off(); if (p) { const q = p; p = null; o.cancel ? o.cancel(q) : o.end?.({ ...q, dx: 0, dy: 0, vx: 0, vy: 0, cancelled: true }); } }, { passive: true });
   }
   // Android's own back gesture starts on the very edge: we leave it alone
   const sysEdge = x => ANDROID && (x < 24 || x > innerWidth - 24);
