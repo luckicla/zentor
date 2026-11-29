@@ -643,6 +643,9 @@ window.Perf = Perf;
   let holdT = 0, holdEl = null;
   panel.addEventListener('pointerdown', e => {
     const el = e.target.closest(PEEK); if (!el) return;
+    // (a block with its own preview right there — «Fondo del reproductor» — or marked data-nopeek:
+    // the panel stays, you're already seeing the change in it)
+    if (el.closest('.pbg25, [data-nopeek]')) return;
     clearTimeout(holdT);
     const range = el.matches('input[type=range]');
     holdT = setTimeout(() => {

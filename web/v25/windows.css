@@ -193,3 +193,13 @@ html.d25 .djp .djmrow > .seg{max-width:none}
 /* one-tap presets (settings-presets.js): even chips that wrap in tidy rows, never one alone stretched */
 html.d25 .settings .row > .seg.pre-seg.pre-seg:not(.fonts):not(.appicons){display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,96px),1fr));overflow:visible}
 html.d25 .settings .row > .seg.pre-seg.pre-seg:not(.fonts):not(.appicons) > button{height:auto;min-width:0;padding:6px 8px;line-height:1.2;white-space:normal;overflow:visible}
+
+/* Option groups (a row of choices: «Estilo de fondo», «Esquinas», the DJ's…): they fill the whole
+   width, row by row — the last row too: two left take half each, one alone takes all of it,
+   instead of a grid with holes. Everywhere in 2.5 (Ajustes, sheets, the DJ, statistics, the
+   phone's own settings). Fonts and app icons stay grids of pictures. */
+html.d25 :is(.settings,.statsp,.djp,.dev-card,.sheet,.recpanel,.v-sheet) .seg:not(.fonts):not(.appicons),
+html.d25 .settings .row > .seg.pre-seg.pre-seg:not(.fonts):not(.appicons){display:flex!important;flex-wrap:wrap;gap:6px;width:100%}
+html.d25 :is(.settings,.statsp,.djp,.dev-card,.sheet,.recpanel,.v-sheet) .seg:not(.fonts):not(.appicons) > button{flex:1 1 96px;min-width:0;white-space:normal;overflow-wrap:normal;hyphens:manual}
+html.d25 .p25-set-row .v-seg{flex-wrap:wrap}
+html.d25 .p25-set-row .v-seg > *{flex:1 1 auto}
