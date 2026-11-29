@@ -17,6 +17,7 @@
     mount(el) {
       el.innerHTML = `<div class="pc-right">
         <div class="pc-rhead">${V25.html.seg(TABS.map(([v, l]) => [v, l]), PC25.right.tab(), 'data-rtab')}
+          ${window.LyricStyles ? LyricStyles.button('pc-lysbtn') : ''}
           <button type="button" class="v-ibtn" data-act="close" aria-label="Cerrar el panel" title="Cerrar el panel">${ic('close', 18)}</button></div>
         <div class="pc-rbody" data-drop-queue></div>
       </div>
@@ -42,6 +43,7 @@
         tab = PC25.right.tab();
         follow?.reset();
         body.dataset.tab = tab;
+        el.querySelector('.pc-rhead').dataset.tab = tab;
         detachVideo();
         if (tab === 'queue') paintQueue();
         else if (tab === 'lyrics') { lyrKey = ''; paintLyrics(true); }
@@ -64,7 +66,7 @@
             <button type="button" class="v-legacy mbtn like${s.liked ? ' on' : ''}" data-act="like" aria-label="Me gusta">${iconLike()}</button>
             <button type="button" class="v-legacy mbtn" data-act="menu" aria-label="Opciones de la canción">${ic('more', 20)}</button></div>
           ${t.year || t.genre ? `<div class="pc-tags">${t.year ? `<span>${t.year}</span>` : ''}${t.genre ? `<span>${esc(t.genre)}</span>` : ''}</div>` : ''}
-          <div class="pc-card pc-rlyr" hidden><h4>${esc(Mix.t('Letra'))}</h4><div class="pc-rlines lys-box synced" data-act="lyrics" role="button" tabindex="0" title="${esc(Mix.t('Ver la letra'))}"></div><button type="button" class="v-link pc-rmore" data-act="lyrics">${esc(Mix.t('Ver la letra'))}</button></div>
+          <div class="pc-card pc-rlyr" hidden><h4><span>${esc(Mix.t('Letra'))}</span>${window.LyricStyles ? LyricStyles.button('pc-lysbtn') : ''}</h4><div class="pc-rlines lys-box synced" data-act="lyrics" role="button" tabindex="0" title="${esc(Mix.t('Ver la letra'))}"></div><button type="button" class="v-link pc-rmore" data-act="lyrics">${esc(Mix.t('Ver la letra'))}</button></div>
           <div class="pc-card pc-artistcard" data-plugin="artistinfo" hidden></div>
           ${next ? `<div class="pc-card"><h4>${esc(Mix.t('A continuación'))}</h4><div class="pc-qrow" data-act="next" role="button" tabindex="0">${html.art(Mix.cover(next, 96), 'note', 'sm')}<span class="pc-qtx"><b>${esc(next.title)}</b><small>${esc(next.artist)}</small></span><button type="button" class="v-link" data-act="openq">${esc(Mix.t('Ver la cola'))}</button></div></div>` : ''}
           ${more.length ? `<div class="pc-card"><h4>${esc(Mix.t('Más de'))} ${esc(t.artist)}</h4>${more.map(x => `<div class="pc-qrow" data-track="${esc(x.id)}" role="button" tabindex="0">${html.art(Mix.cover(x, 96), 'note', 'sm')}<span class="pc-qtx"><b>${esc(x.title)}</b><small>${esc(x.album || x.artist)}</small></span></div>`).join('')}</div>` : ''}

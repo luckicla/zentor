@@ -336,3 +336,9 @@ html.d25-phone .p25-mini-prog[data-style="wave"] > .p25-mini-cv,html.d25-phone .
 html.d25-phone .p25-lyrwin::-webkit-scrollbar{display:none}
 html.d25-phone .p25-artcard{content-visibility:auto;contain-intrinsic-size:auto 440px}
 html.d25-phone .p25-lyrcard .p25-lyrin p{contain:layout style}
+
+/* «Estilo» (lyrics styles, plugins/lyricstyles.js) in the lyrics card's foot */
+html.d25-phone .p25-lyrfoot .lys-open{display:inline-flex;align-items:center;gap:6px}
+html.d25-phone .p25-lyrfoot .lys-open svg{flex:none}
+html.d25-phone .p25-lyrfoot:has(.lys-open){gap:8px;padding-left:14px;padding-right:14px}
+html.d25-phone .p25-lyrfoot:has(.lys-open) .v-link{font-size:11px;letter-spacing:.6px;white-space:nowrap}

@@ -201,3 +201,9 @@ body:not(.playing) :is(.lyr-body,.p25-lyrin,.pc-lyr,.pc-flyr,.lys-box,#lys-x):no
 .lys-sheet .lys-al button{flex:1;height:34px;border:1.5px solid rgba(var(--paper-rgb),.18);border-radius:var(--r);background:none;color:var(--paper);font:inherit;font-size:12px;cursor:pointer}
 .lys-sheet .lys-al button.sel{border-color:var(--acid);color:var(--acid)}
 .lys-sheet h4{margin:10px 0 6px;font-size:10px;letter-spacing:1.4px;text-transform:uppercase;color:var(--muted)}
+
+/* in 2.5 the sheet scrolls (many styles) and its alignment row is the usual .v-seg */
+html.d25 .lys-sheet{max-height:min(620px,74vh);overflow-y:auto;overscroll-behavior:contain}
+html.d25 .lys-sheet .lys-al.v-seg{gap:6px}
+html.d25 .lys-sheet .lys-al.v-seg button{flex:1;border:0;border-radius:var(--v-r-pill);background:var(--v-surface-2);color:inherit;font-size:var(--v-t-s)}
+html.d25 .lys-sheet .lys-al.v-seg button.sel{background:var(--v-accent);color:var(--v-on-accent)}

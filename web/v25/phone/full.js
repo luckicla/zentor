@@ -84,7 +84,7 @@
         <button type="button" class="p25-card-h" data-pm="lyrfull" aria-label="Abrir la letra a pantalla completa"><span class="p25-card-t">${icon('lyrics', 16)}<span>Letra</span></span><span class="p25-card-x">${icon('<path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>', 16)}</span></button>
         <div class="p25-lyrwin"><div class="p25-lyrin"></div></div>
         <small class="p25-lyrsrc" hidden>Letra de internet</small>
-        <div class="p25-lyrfoot"><button type="button" class="v-link p25-lyrmore" data-pm="lyrmore" aria-expanded="false">Ver más</button><button type="button" class="v-link" data-pm="lyrfull">Ver la letra completa</button></div>
+        <div class="p25-lyrfoot"><button type="button" class="v-link p25-lyrmore" data-pm="lyrmore" aria-expanded="false">Ver más</button>${window.LyricStyles ? LyricStyles.button('v-link') : ''}<button type="button" class="v-link" data-pm="lyrfull">Ver la letra completa</button></div>
       </section>
       <section class="p25-card p25-artcard" data-plugin="artistinfo" hidden aria-label="Sobre el artista"></section>
     </div></div>`;
