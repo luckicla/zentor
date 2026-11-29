@@ -12,7 +12,7 @@ const otherDeck = () => decks[0] === audio ? decks[1] : decks[0];
 // the WebView's storage, and also a copy in MixUp's own data, so it's never
 // lost on reopening (the phone can clear that storage, or MixUp come back
 // on another port, which is another storage).
-const STATE_KEYS = ['ctx', 'last', 'time', 'queue', 'repeat', 'shuffle', 'vol', 'resume', 'v25section']; // (v25section: the 2.5's main section, web/v25/shell.js)
+const STATE_KEYS = ['ctx', 'last', 'time', 'queue', 'autoq', 'repeat', 'shuffle', 'vol', 'resume', 'v25section']; // (v25section: the 2.5's main section, web/v25/shell.js)
 const store = (() => {
   const ls = {
     get(k) { try { return localStorage.getItem('zt.' + k); } catch { return null; } },
@@ -155,12 +155,27 @@ function takeQueued() {
 // where each queued song was queued from (a playlist, an album…): while it
 // plays, that's what's «sonando», not the playlist you were in before
 const queueFrom = new Map();
-function enqueue(id, front = true, from = null) {
+// songs the app queued by itself (the rest of a Spotify list from the search, found on
+// YouTube one by one): yours are never touched, but these go out of the queue as soon as you
+// put something else on (before, they stayed first in the queue and took you out of the
+// playlist you had just put on)
+let autoQ = new Set(store.get('autoq', []));
+const saveAutoQ = () => { autoQ = new Set([...autoQ].filter(id => queue.includes(id))); store.set('autoq', [...autoQ]); };
+function dropAutoQueued() {
+  if (!autoQ.size) return;
+  const n = queue.length;
+  queue = queue.filter(id => !autoQ.has(id));
+  autoQ.clear(); store.set('autoq', []);
+  if (queue.length !== n) saveQueue();
+}
+function enqueue(id, front = true, from = null, auto = false) {
   if (!idIndex.has(id)) return false;
   if (from) { queueFrom.delete(id); queueFrom.set(id, from); if (queueFrom.size > 3000) queueFrom.delete(queueFrom.keys().next().value); }
   if (!cur()) { playContext(context, id); return true; }
   queue = queue.filter(x => x !== id);
   front ? queue.unshift(id) : queue.push(id);
+  if (auto) autoQ.add(id); else autoQ.delete(id);
+  saveAutoQ();
   saveQueue();
   return true;
 }
@@ -307,6 +322,7 @@ function setContext(c) {
 // Start playing a context (library or playlist), from a song or from the top.
 function playContext(c, startId) {
   if (!tracks.length) return;
+  dropAutoQueued(); // (you chose what plays now: what the app had queued by itself goes)
   setContext(c);
   qIdx = null;
   buildOrder(startId);

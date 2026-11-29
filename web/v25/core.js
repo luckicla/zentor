@@ -122,6 +122,8 @@ const Mix = (() => {
     playAll(startId) { zt()?.playContext({ type: 'all' }, startId || undefined); },
     // queue: at the end (enqueue) or right after this one (playNext)
     enqueue: t => { for (const id of ids([].concat(t))) zt()?.enqueue(id, false); },
+    // (queued by the app itself, not by you: out of the queue as soon as you put something on)
+    enqueueAuto: t => { for (const id of ids([].concat(t))) zt()?.enqueue(id, false, null, true); },
     playNext: t => { for (const id of ids([].concat(t)).reverse()) zt()?.playNext(id); },
     queueMove(from, to) { const z = zt(); if (!z) return; const q = z.queueIds(); if (from < 0 || from >= q.length) return; const [x] = q.splice(from, 1); q.splice(Math.max(0, Math.min(q.length, to)), 0, x); z.queueSet(q); },
     queueRemove(i) { const z = zt(); if (!z) return; const q = z.queueIds(); if (typeof i === 'string') i = q.indexOf(i); if (i >= 0) { q.splice(i, 1); z.queueSet(q); } },

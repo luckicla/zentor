@@ -234,8 +234,12 @@
       const y = await spResolve(r); if (!y || mine !== spRun) return;
       const yt = Y(); if (!yt) return;
       await yt.play([y], y.v, name);
-      // the rest of the list, found on YouTube one by one and queued behind it
-      for (const x of same.slice(i + 1, i + 26)) { if (mine !== spRun) break; const z = await spResolve(x, true); if (z && mine === spRun) { const ids = yt.listen([z]); await Z()?.reload(); Mix.enqueue(ids); } }
+      // the rest of the list, found on YouTube one by one and queued behind it — as the app's
+      // (out of the queue as soon as you put something else on), and only while what plays is
+      // still this: you went to a playlist, it stops
+      const ctx0 = JSON.stringify(Z()?.context?.() || null);
+      const still = () => mine === spRun && JSON.stringify(Z()?.context?.() || null) === ctx0;
+      for (const x of same.slice(i + 1, i + 26)) { if (!still()) break; const z = await spResolve(x, true); if (z && still()) { const ids = yt.listen([z]); await Z()?.reload(); if (still()) (Mix.enqueueAuto || Mix.enqueue)(ids); } }
     }
   }
   // an album / playlist / artist / profile: its page (the library's own for your music)
