@@ -445,6 +445,19 @@ html.d25.d25-pc .pc-player > .pc-tools{justify-self:end}
 
 /* DJ mode on: the disc spins (the PC bar's button and «Modo DJ» in the menu), as it always did
    in Legacy; paused music, paused disc. No dot. */
-html.d25.dj-on .v25 :is(.pc-legacy-btns [data-legacy="btnDj"] .dj-groove,.pc-nb[data-act="dj"] svg){transform-box:view-box;transform-origin:12px 12px;animation:djspin 2.4s linear infinite}
-html.d25.dj-on body.paused .v25 :is(.pc-legacy-btns [data-legacy="btnDj"] .dj-groove,.pc-nb[data-act="dj"] svg){animation-play-state:paused}
-@media (prefers-reduced-motion:reduce){html.d25.dj-on .v25 :is(.pc-legacy-btns [data-legacy="btnDj"] .dj-groove,.pc-nb[data-act="dj"] svg){animation:none}}
+html.d25.dj-on .v25 :is(.pc-legacy-btns [data-legacy="btnDj"] .dj-groove,.pc-nb[data-act="dj"] svg > path){transform-box:view-box;transform-origin:12px 12px;animation:djspin 2.4s linear infinite}
+html.d25.dj-on body.paused .v25 :is(.pc-legacy-btns [data-legacy="btnDj"] .dj-groove,.pc-nb[data-act="dj"] svg > path){animation-play-state:paused}
+@media (prefers-reduced-motion:reduce){html.d25.dj-on .v25 :is(.pc-legacy-btns [data-legacy="btnDj"] .dj-groove,.pc-nb[data-act="dj"] svg > path){animation:none}}
+
+/* the menu's playlists: ▶ over the cover on hover (‖ while the one playing plays) */
+html.d25.d25-pc .pc-plart{position:relative;flex:none;display:grid}
+html.d25.d25-pc .pc-plplay{position:absolute;inset:0;display:grid;place-items:center;padding:0;border:0;border-radius:calc(var(--r) / 1.5);background:rgba(0,0,0,.5);color:#fff;opacity:0;transition:opacity var(--v-fast)}
+html.d25.d25-pc .pc-pl:hover .pc-plplay,html.d25.d25-pc .pc-plplay:focus-visible{opacity:1}
+html.d25.d25-pc .pc-plplay:hover{color:var(--acid)}
+/* the top of the menu, customizable (sidebar.js «Personalizar el menú»): the ones taken out, and the pencil on hover */
+html.d25.d25-pc .pc-nav{position:relative}
+html.d25.d25-pc .pc-nav .pc-nb-off{display:none!important}
+html.d25.d25-pc .pc-navedit{position:absolute;top:2px;right:2px;width:28px;height:28px;opacity:0;transition:opacity var(--v-fast)}
+html.d25.d25-pc .pc-nav:hover .pc-navedit,html.d25.d25-pc .pc-navedit:focus-visible{opacity:.7}
+html.d25.d25-pc .pc-navedit:hover{opacity:1}
+html.d25.d25-pc .pc-side-mini .pc-navedit,html.d25.d25-pc .pc-side-mini .pc-plplay{display:none}
