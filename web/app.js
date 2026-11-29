@@ -1152,8 +1152,10 @@ function djFinish() {
   // its echo goes on ringing in the delay a few seconds: that's why only the element stops
   if (p.old !== audio) { p.old.pause(); if (p.old.getAttribute('src')) { p.old.removeAttribute('src'); p.old.load(); } }
   // the new song whole: every filter off it at once, full quality
+  // (Fx.neutral takes the deck, not its nodes: before, this call did nothing and
+  // a new song whose fader had been left under 1 stayed quiet or silent)
   const n = Fx.nodes(audio);
-  if (n) Fx.neutral(n, 1);
+  if (n && n.fader.gain.value < 0.99) { diag('DJ: la canción nueva acabó la mezcla con el fader en ' + n.fader.gain.value.toFixed(2) + ': se restablece'); Fx.neutral(audio, 1); }
   if (p.mp.sync) djGlide(audio, 32 * p.mp.beatB);
   else audio.playbackRate = 1;
   paintMixing();
@@ -2319,6 +2321,29 @@ setInterval(() => {
   for (const d of stray) if (strayAt.has(d)) { diag((d === YouTube.deck ? 'YouTube' : 'deck') + ' sonando sin ser la actual: parado'); stopDeck(d); }
   strayAt = new Set(stray);
 }, 1500);
+// Safety net against a song that plays «in silence» after a change of song (the
+// player says playing and the time moves, but nothing is heard until the volume
+// is touched): the deck that sounds, with nothing mixing or fading, must be at
+// its full level, with its fader open and the audio engine running. Seen twice
+// in a row (so a change in progress is never fought), it's put right
+let silentAt = 0;
+setInterval(() => {
+  const busy = transitioning || djPrep || starting || audio.paused || audio.isYT || !audio.getAttribute('src') || audio.readyState < 3 || audio.fadeTimer || audio.ended;
+  if (busy) { silentAt = 0; return; }
+  const fx = Fx.live(), n = Fx.nodes(audio), why = [];
+  if ((audio.level ?? 1) < 0.99) why.push('nivel ' + (+audio.level).toFixed(2));
+  else if (audio.volume < Math.max(0.001, baseVol) * 0.9) why.push('volumen ' + audio.volume.toFixed(3));
+  if (n && n.fader.gain.value < 0.9) why.push('fader ' + n.fader.gain.value.toFixed(2));
+  if (fx && fx.state !== 'running' && !djHeld()) why.push('audio ' + fx.state);
+  if (!why.length) { silentAt = 0; return; }
+  if (!silentAt) { silentAt = Date.now(); return; }
+  silentAt = 0;
+  diag('suena sin oírse (' + why.join(', ') + '): se restablece');
+  console.warn('MixUp: canción sonando en silencio (' + why.join(', ') + '): se restablece');
+  setDeckLevel(audio, 1);
+  if (n && n.fader.gain.value < 0.9) Fx.neutral(audio, 1);
+  if (fx && fx.state !== 'running') fx.resume().catch(() => {});
+}, 1000);
 // paused: the exact second, to disk right away (closing MixUp after a pause
 // brings you back to that very second)
 on('pause', () => { if (!djPrep && audio.currentTime > 0) { store.set('time', audio.currentTime); store.flush(); } });
