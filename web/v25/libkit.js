@@ -64,8 +64,9 @@ const LV = (() => {
       + lead
       + `<span class="lv-rtx"><b>${esc(tr.title)}</b><small>${sub}</small></span>`
       + `<button type="button" class="lv-like${liked ? ' on' : ''}${o.like ? ' always' : ''}" data-like="${esc(tr.id)}" aria-label="${esc(t('Me gusta'))}" aria-pressed="${liked}">${icon('heart', 18)}</button>`
-      + `<span class="lv-dur">${tr.duration ? Mix.fmtTime(tr.duration) : ''}</span>`
-      + dlBtn(tr)
+      // (the download button, when there's one, sits in the duration's column: the heart stays
+      // where it is in every row)
+      + (dl => dl ? `<span class="lv-dur lv-durdl">${dl}</span>` : `<span class="lv-dur">${tr.duration ? Mix.fmtTime(tr.duration) : ''}</span>`)(dlBtn(tr))
       + `<button type="button" class="v-ibtn lv-more" data-more="${esc(tr.id)}" aria-label="${esc(t('Más opciones'))}">${icon('more', 20)}</button></div>`;
   }
   // keeps the rows inside `box` marked: the one playing (and whether it plays), the hearts

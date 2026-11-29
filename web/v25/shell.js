@@ -349,6 +349,22 @@ const V25 = (() => {
 
   const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches || root.classList.contains('perf-2') || root.classList.contains('perf-3');
 
+  // A list re-painted with its items in another order (the ↑ ↓ buttons of «Editar»): each item
+  // slides from where it was to where it is now, instead of jumping. box: the container; sel:
+  // the items; key: the attribute that names each one; repaint: what re-paints the list.
+  function flip(box, sel, key, repaint) {
+    const at = new Map();
+    if (box) box.querySelectorAll(sel).forEach(x => at.set(x.getAttribute(key), x.getBoundingClientRect().top));
+    repaint();
+    if (!box || reduced() || !at.size) return;
+    box.querySelectorAll(sel).forEach(x => {
+      const was = at.get(x.getAttribute(key)); if (was == null) return;
+      const d = was - x.getBoundingClientRect().top;
+      if (Math.abs(d) < 1) return;
+      x.animate([{ transform: `translateY(${d}px)` }, { transform: 'none' }], { duration: 240, easing: 'cubic-bezier(.2,.8,.2,1)' });
+    });
+  }
+
   /* ---------------- on / off ---------------- */
   // the phone's back button (and Esc / the mouse's back button on the PC):
   // the engine's panels first (settings, lyrics, queue, DJ, menus…), then 2.5
@@ -407,6 +423,6 @@ const V25 = (() => {
     onNav: fn => { navSubs.add(fn); return () => navSubs.delete(fn); },
     onActive: fn => { onAct.add(fn); return () => onAct.delete(fn); },
     slot, formFactor, paintSettingsButton: () => paintSetBtn(), active: () => active, activate, deactivate,
-    icon, ICONS, html, esc, reduced,
+    icon, ICONS, html, esc, reduced, flip,
   };
 })();

@@ -176,9 +176,10 @@ const PC25 = (() => {
   document.addEventListener('dragstart', e => {
     if (!on()) return;
     const q = e.target.closest?.('[data-q-i]');
-    const r = q ? null : e.target.closest?.('.v25 [data-track]');
+    // (+ the «A continuación» songs of the queue panel: dragged into «En cola»)
+    const r = q ? null : e.target.closest?.('.v25 [data-track], .v25 [data-ahead]');
     if (!q && !r) return;
-    const id = q ? q.dataset.qId : r.dataset.track;
+    const id = q ? q.dataset.qId : (r.dataset.track || r.dataset.ahead);
     const t = Mix.byId(id); if (!t) return;
     dragId = id;
     e.dataTransfer.effectAllowed = q ? 'move' : 'copy';

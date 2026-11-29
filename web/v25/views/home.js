@@ -574,7 +574,7 @@
             const r = e.target.closest('[data-id]'); if (!r) return;
             const id = r.dataset.id;
             const mv = e.target.closest('[data-mv]');
-            if (mv) { const i = c.order.indexOf(id), j = i + +mv.dataset.mv; if (j < 0 || j >= c.order.length) return; [c.order[i], c.order[j]] = [c.order[j], c.order[i]]; saveConfig(c); paint(); return; }
+            if (mv) { const i = c.order.indexOf(id), j = i + +mv.dataset.mv; if (j < 0 || j >= c.order.length) return; [c.order[i], c.order[j]] = [c.order[j], c.order[i]]; saveConfig(c); V25.flip ? V25.flip(b, '.hm-cfg-r', 'data-id', paint) : paint(); return; }
             if (e.target.closest('[data-sw]')) { c.hidden = c.hidden.includes(id) ? c.hidden.filter(x => x !== id) : [...c.hidden, id]; saveConfig(c); paint(); }
           };
         } });

@@ -292,3 +292,8 @@ html.d25 .lv-dlall.dling{color:var(--v-accent)}
 html.d25 .lv-dlall.done{color:var(--v-accent)}
 html.d25 .lv-dlall:disabled{cursor:default;opacity:1}
 @keyframes lvdlw{50%{opacity:.3}}
+
+/* the download button in the duration's column (LV.row): same width as a duration, so the
+   heart and the ⋮ line up with every other row; on the phone (no durations) it still shows */
+html.d25 .lv-dur.lv-durdl{display:flex;justify-content:flex-end;align-items:center;min-width:40px;width:40px;overflow:visible}
+html.d25-phone .lv-dur.lv-durdl{display:flex}

@@ -175,7 +175,7 @@ html.d25-phone .p25-fp-ctrls .v-ibtn{width:52px;height:52px;opacity:1}
 html.d25-phone .p25-fp-sh,html.d25-phone .p25-fp-rp{position:relative;opacity:.8!important}
 html.d25-phone .p25-fp-sh.on,html.d25-phone .p25-fp-rp.on{opacity:1!important;color:var(--pink)}
 html.d25-phone .p25-fp-sh.on::after,html.d25-phone .p25-fp-rp.on::after{content:"";position:absolute;bottom:4px;left:50%;width:5px;height:5px;margin-left:-2.5px;border-radius:50%;background:currentColor}
-html.d25-phone .p25-fp-sh[data-mode="smart"]::before{content:"";position:absolute;top:8px;right:8px;width:6px;height:6px;border-radius:50%;background:var(--v-accent)}
+/* smart shuffle: a sparkle (✦) of its own, not the same dot as on (web/v25/buttons.css) */
 /* (the look of every play button — shape, colour, tilt, offset shadow — is one rule in buttons.css) */
 html.d25-phone .p25-fp-play{width:76px;height:76px;flex:none;-webkit-tap-highlight-color:transparent}
 html.d25-phone .p25-fp-play .v-ic{width:34px;height:34px}

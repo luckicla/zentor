@@ -95,3 +95,13 @@ html.d25 :is(.settings,.statsp,.djp,.dev-card,.sheet,.news,.pair-card,.yt-card,.
    have none) */
 html.d25:not(.no-shadows):not([data-ls=blend]):not([data-ls=expressive]):not([data-ls=crate]) :is(.v-btn:not(.ghost),.st-get){box-shadow:3px 3px 0 var(--pink)}
 html.d25:not(.no-shadows):not([data-ls=blend]):not([data-ls=expressive]):not([data-ls=crate]) :is(.v-btn:not(.ghost),.st-get):active{box-shadow:1px 1px 0 var(--pink)}
+
+/* Smart shuffle («Aleatorio inteligente») looks different from plain shuffle: a sparkle (✦) at
+   the top right of the icon, in the accent. PC bar (the Legacy button mirrored, .smart) and the
+   phone's big player ([data-mode=smart]). (::before: the ::after is the «on» dot under it) */
+html.d25 :is(.cbtn.smart,.p25-fp-sh[data-mode="smart"]){position:relative}
+html.d25 :is(.cbtn.smart,.p25-fp-sh[data-mode="smart"])::before{content:"";position:absolute;top:4px;right:3px;width:10px;height:10px;background:var(--v-accent,var(--acid));
+  clip-path:polygon(50% 0,61% 39%,100% 50%,61% 61%,50% 100%,39% 61%,0 50%,39% 39%);pointer-events:none}
+html.d25 .p25-fp-sh[data-mode="smart"]::before{top:6px;right:5px;width:11px;height:11px}
+/* (Legacy's own diamond on the same button, under the 2.5 «on» dot: not needed here) */
+html.d25 #btnShuffle.smart::after,html.d25 .cbtn.smart:not(.on)::after{content:none}

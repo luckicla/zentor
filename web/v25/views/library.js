@@ -106,7 +106,7 @@
         else return;
         Mix.settings.set({ v25LibSections: on });
         if (!e.target.closest('[data-tog]')) Mix.haptic('select'); // (the switch vibrates in feel.js)
-        paint();
+        V25.flip ? V25.flip(b, '.lv-ed-row', 'data-id', paint) : paint();
       };
       paint();
     } });

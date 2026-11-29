@@ -182,11 +182,6 @@ html.d25.d25-pc .pc-tools{display:flex;flex-direction:column;align-items:flex-en
 html.d25.d25-pc .pc-legacy-btns{display:flex;align-items:center;justify-content:flex-end;gap:6px;flex-wrap:nowrap}
 html.d25.d25-pc .v25 .pc-legacy-btns .ibtn{flex:none}
 html.d25.d25-pc .v25 .pc-legacy-btns .ibtn[hidden]{display:none!important}
-/* DJ mode on: Legacy's button is lit (mirrored); a pulsing dot makes it obvious */
-html.d25.d25-pc .v25 .pc-legacy-btns .ibtn[data-legacy="btnDj"]{position:relative}
-html.d25.d25-pc .v25 .pc-legacy-btns .ibtn[data-legacy="btnDj"].on::after{content:"";position:absolute;top:3px;right:3px;width:6px;height:6px;border-radius:50%;background:var(--v-on-accent,#000);animation:pcdjdot 1.8s ease-in-out infinite}
-@keyframes pcdjdot{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.3;transform:scale(.65)}}
-@media (prefers-reduced-motion:reduce){html.d25.d25-pc .v25 .pc-legacy-btns .ibtn[data-legacy="btnDj"].on::after{animation:none}}
 html.d25.d25-pc .v25 .pc-volrow{display:flex;align-items:center;gap:8px;padding:0;color:var(--muted);font-size:10px}
 html.d25.d25-pc .v25 .pc-volrow input{width:110px}
 html.d25.d25-pc .v25 .pc-volrow output{width:34px;text-align:right;letter-spacing:1px}
@@ -445,3 +440,9 @@ html.d25.d25-pc .v25 .pc-drop::-webkit-scrollbar-track{margin:var(--v-r-l) 0}
 html.d25.d25-pc .pc-player,html.d25.d25-pc .pc-player{grid-template-columns:minmax(0,1fr) minmax(260px,620px) minmax(max-content,1fr)}
 html.d25.d25-pc .pc-player > .pc-now{min-width:0}
 html.d25.d25-pc .pc-player > .pc-tools{justify-self:end}
+
+/* DJ mode on: the disc spins (the PC bar's button and «Modo DJ» in the menu), as it always did
+   in Legacy; paused music, paused disc. No dot. */
+html.d25.dj-on .v25 :is(.pc-legacy-btns [data-legacy="btnDj"] .dj-groove,.pc-nb[data-act="dj"] svg){transform-box:view-box;transform-origin:12px 12px;animation:djspin 2.4s linear infinite}
+html.d25.dj-on body.paused .v25 :is(.pc-legacy-btns [data-legacy="btnDj"] .dj-groove,.pc-nb[data-act="dj"] svg){animation-play-state:paused}
+@media (prefers-reduced-motion:reduce){html.d25.dj-on .v25 :is(.pc-legacy-btns [data-legacy="btnDj"] .dj-groove,.pc-nb[data-act="dj"] svg){animation:none}}

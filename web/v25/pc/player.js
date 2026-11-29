@@ -145,6 +145,7 @@
           for (const a of ['title', 'aria-label']) { const v = src.getAttribute(a); if (v != null) mine.setAttribute(a, v); }
           if (opts.state !== false) {
             mine.classList.toggle('on', src.classList.contains('on'));
+            mine.classList.toggle('smart', src.classList.contains('smart')); // (smart shuffle: its own mark)
             const ap = src.getAttribute('aria-pressed'); if (ap != null) mine.setAttribute('aria-pressed', ap);
           }
           // (Legacy hides some on its own: lyrics with none, devices…)
