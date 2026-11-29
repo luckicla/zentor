@@ -133,7 +133,7 @@ html.d25[data-ls=expressive] .lv-row.on{background:var(--acid);color:var(--on-ac
 html.d25[data-ls=expressive] .lv-row.on :is(b,small,span,.lv-rtx b,.v-ic){color:var(--on-acid)!important}
 html.d25[data-ls=expressive] .v-mini.p25-mini{background:linear-gradient(100deg,color-mix(in srgb,var(--acid) 30%,transparent),color-mix(in srgb,var(--acid) 12%,transparent) 70%),rgba(var(--bar-rgb,var(--v-bg-rgb)),.88)}
 html.d25[data-ls=expressive] .v-bar.p25-bar{background:color-mix(in srgb,var(--acid) 12%,rgba(var(--bar-rgb,var(--v-bg-rgb)),var(--p25-bar-a,.72)))}
-html.d25-pc[data-ls=expressive] .v-player{background:color-mix(in srgb,var(--acid) 12%,rgba(var(--bar-rgb,var(--ink-rgb)),min(var(--bar-a,.94),max(var(--side-a,.72),var(--main-a,.72)))))}
+html.d25-pc[data-ls=expressive] .v-player{background:color-mix(in srgb,var(--acid) 12%,rgba(var(--bar-rgb,var(--ink-rgb)),min(var(--bar-a,.94),var(--side-a,.72))))}
 /* Crate: restrained and dense: hairlines instead of cards, small corners on
    pills too, dry tight titles, square play buttons */
 html.d25[data-ls=crate]{--v-r-pill:var(--v-r-s)}

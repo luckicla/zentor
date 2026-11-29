@@ -29,10 +29,11 @@ html.d25.d25-pc .v-right{grid-area:right;grid-row:2;position:relative;width:var(
 html.d25.d25-pc .v-right[hidden]{display:none!important}
 html.d25.d25-pc .v25.pc-right-float .v-right{position:absolute;z-index:6;right:var(--pc-gap);top:calc(var(--v-safe-t) + var(--pc-gap) + var(--v-top-h));bottom:calc(var(--v-player-h) + var(--pc-gap) * 2);width:min(var(--pc-right-w,340px),calc(100vw - 140px));background:rgba(var(--ink-rgb),.97);box-shadow:-18px 0 50px rgba(0,0,0,.45)}
 html.d25.d25-pc .v-top{grid-area:top;padding:0}
-/* (the same as the other panels — menu, centre, right column —: their thin line, no blur of what's
-   behind, and never more opaque than them: see-through panels, see-through bar; its own colour,
-   and its own opacity when it's lower — Ajustes → Aspecto → «Barra») */
-html.d25.d25-pc .v-player{grid-area:player;display:block;height:var(--v-player-h);margin-top:var(--pc-gap);padding:0;border:1px solid var(--pc-line);border-radius:var(--pc-r);background:rgba(var(--bar-rgb,var(--ink-rgb)),min(var(--bar-a,.94),max(var(--side-a,.72),var(--main-a,.72))));box-shadow:0 12px 34px rgba(0,0,0,.35)}
+/* (the same glass as the top bar: its thin line, the soft glow of the accent at the sides, the
+   «menú» opacity and the blur of what's behind; its own colour, and its own opacity when it's
+   lower — Ajustes → Aspecto → «Barra») */
+html.d25.d25-pc .v-player{grid-area:player;display:block;height:var(--v-player-h);margin-top:var(--pc-gap);padding:0;border:1px solid var(--pc-line);border-radius:var(--pc-r);background:linear-gradient(90deg,rgba(var(--glow,var(--acid-rgb)),.09),transparent 45%,rgba(var(--glow,var(--acid-rgb)),.05)),rgba(var(--bar-rgb,var(--ink-rgb)),min(var(--bar-a,.94),var(--side-a,.72)));
+  -webkit-backdrop-filter:blur(calc(var(--v-blur) * min(1,var(--side-a,.72) / .35)));backdrop-filter:blur(calc(var(--v-blur) * min(1,var(--side-a,.72) / .35)));box-shadow:0 12px 34px rgba(0,0,0,.35)}
 html.d25.d25-pc.no-shadows .v-player{box-shadow:none}
 
 /* the views the other parts build: room to breathe, readable on 2560 px too */

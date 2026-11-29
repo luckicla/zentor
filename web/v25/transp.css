@@ -36,8 +36,7 @@ html.d25.d25-pc .v25 .sr-chipbox.stuck:not(.sr-band .sr-chipbox){
   background:rgba(var(--ink-rgb),min(calc(var(--main-a,.72) * 1.3056),calc(.94 + (var(--main-a,.72) - .72) * .2143)));
   -webkit-backdrop-filter:blur(calc(var(--v-blur) * min(1,var(--main-a,.72) / .35)));
   backdrop-filter:blur(calc(var(--v-blur) * min(1,var(--main-a,.72) / .35)))}
-/* the player below: like the other panels, no blur of what's behind (it looked like another style) */
-html.d25.d25-pc .v25 .v-player{-webkit-backdrop-filter:none;backdrop-filter:none}
+/* (the player below: the top bar's glass, pc.css) */
 /* the right column floating over the centre (narrow windows): «portada», a blur when it's see-through */
 html.d25.d25-pc .v25.pc-right-float .v-right{
   background:rgba(var(--ink-rgb),min(calc(var(--now-a,.72) * 1.3472),calc(.97 + (var(--now-a,.72) - .72) * .1071)));
