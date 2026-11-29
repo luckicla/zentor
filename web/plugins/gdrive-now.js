@@ -172,9 +172,21 @@ const NowSync = (() => {
     try { if (Sync.ho && Sync.ho.offer() && findLocal(d.s)) return hideCard(); } catch {}
     const mine = (() => { try { return ZT.nowState(); } catch { return null; } })();
     if (mine && (mine.v || mine.k) === (d.s.v || d.s.k) && Math.abs(mine.t - posOf(d)) < 15) return hideCard();
+    // (Drive's list of files can lag behind: before showing it, the other device's file is read
+    // directly — always up to date — so the card never offers an older song than the newest)
+    if (fresh !== d.id + '|' + d.at) {
+      const want = d;
+      dget('now-' + d.id + '.json').then(n => {
+        fresh = want.id + '|' + want.at;
+        if (n && n.id && n.s && n.at > want.at) { others[n.id] = n; fresh = n.id + '|' + n.at; }
+        offer();
+      }).catch(() => { fresh = want.id + '|' + want.at; offer(); });
+      return;
+    }
     if (opt('auto') && cardFor !== d.id + '|' + d.at) { cardFor = d.id + '|' + d.at; go(d, true); return; }
     showCard(d);
   }
+  let fresh = '';
   function hideCard() {
     if (card) card.classList.remove('on');
     return null;

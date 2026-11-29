@@ -5,6 +5,12 @@
 html.no-shadows *:not(:is(.sel,.on,.live,.active,.pc-drop-on,.v-switch,.sw,:focus-visible,input[type=range])),
 html.no-shadows *::before,html.no-shadows *::after{box-shadow:none!important}
 html.no-shadows :is(.burst,.p25-fp-heart){filter:none!important}
+/* (the .on above keeps the ring of a chosen chip / switch / row; but notices, sheets and
+   menus are shown with .on too, and so they kept their shadow with «Sombras» off: the
+   toast, «Seguir aquí» / «Seguir donde lo dejaste», the downloads' badge and card…) */
+html.no-shadows :is(.toast,.handoff,.nowcard,.news,.news-undo,.updbar,.dc-badge,.dcbox,.ctx,.lv-pop,.v-sheet,.sheet,.recpanel,.qpanel,.dev-card,.pair-card,.yt-card,.in-card,.djp,.settings,.statsp,#othersPanel),
+html.no-shadows :is(.toast,.handoff,.nowcard,.news,.news-undo,.updbar,.dc-badge,.dcbox,.ctx,.lv-pop,.v-sheet,.sheet,.recpanel,.qpanel,.dev-card,.pair-card,.yt-card,.in-card,.djp,.settings,.statsp,#othersPanel)::before,
+html.no-shadows :is(.toast,.handoff,.nowcard,.news,.news-undo,.updbar,.dc-badge,.dcbox,.ctx,.lv-pop,.v-sheet,.sheet,.recpanel,.qpanel,.dev-card,.pair-card,.yt-card,.in-card,.djp,.settings,.statsp,#othersPanel)::after{box-shadow:none!important}
 
 /* «Sombras de color en botones e iconos» off (html.no-btn-glow): the offset /
    glowing shadows in the accent colours of the accent buttons and icons come

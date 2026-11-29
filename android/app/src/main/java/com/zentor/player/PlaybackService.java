@@ -227,6 +227,9 @@ public class PlaybackService extends Service {
             getSharedPreferences("playback", MODE_PRIVATE).edit().putBoolean("playing", s.playing).putLong("at", System.currentTimeMillis()).apply();
         }
         state = s;
+        // playing: the «Toca para seguir escuchando» notice (MainActivity / MediaButtonReceiver,
+        // id 8) is old news; before, it stayed up there after the music had started
+        if (s.playing) { try { getSystemService(NotificationManager.class).cancel(8); } catch (Exception ignored) {} }
         MediaMetadata.Builder md = new MediaMetadata.Builder()
                 .putString(MediaMetadata.METADATA_KEY_TITLE, s.title)
                 .putString(MediaMetadata.METADATA_KEY_ARTIST, s.artist)

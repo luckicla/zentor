@@ -510,6 +510,8 @@ public class MainActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         Diag.log("app a la vista");
+        // the app is open: the «Toca para seguir escuchando» notice (id 8) has done its job
+        try { getSystemService(android.app.NotificationManager.class).cancel(8); } catch (Exception ignored) {}
         final WebView w = web;
         if (w == null) return;
         // (gdrive-now.js: back in front, a look at where the other devices are)
