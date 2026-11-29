@@ -45,7 +45,9 @@ const Playlists = (() => {
     const m = memGet();
     let changed = false;
     for (const t of list) {
-      if (!t || !t.id || t.tmp || String(t.id).startsWith('yt-')) continue;
+      // (YouTube ones too: one downloaded on the other device leaves the YouTube library, and
+      // without its name here the sync couldn't place it and took it out of the playlists)
+      if (!t || !t.id || t.tmp) continue;
       const f = fpOf(t);
       if (!f || f === '|') continue;
       const v = [f, t.title || '', t.artist || ''];

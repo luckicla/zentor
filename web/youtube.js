@@ -1135,10 +1135,13 @@ const YouTube = (() => {
       if (got2) {
         const newId = got2.id;
         const swapIn = async () => {
-          const P = Playlists.raw();
+          const P = Playlists.raw(), before = JSON.parse(JSON.stringify(P));
           const swap = ids => [...new Set((ids || []).map(x => x === id ? newId : x))];
           P.liked = swap(P.liked);
           P.lists = (P.lists || []).map(l => ({ ...l, tracks: swap(l.tracks) }));
+          // (apunted: the YouTube one out, the file in, so the other devices swap it too and the
+          // sync's safety net — Journal.guard — doesn't bring the YouTube one back as a double)
+          try { if (typeof Journal !== 'undefined') Journal.playlists(before, P); } catch {}
           Playlists.replace(P);
           await remove([id]);
           tmp = tmp.filter(x => 'yt-' + x.v !== id); saveTmp();

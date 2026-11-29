@@ -74,7 +74,7 @@ const Journal = (() => {
     try { for (const t of ZT.allTracks()) m.set(t.id, Sync.fp(t)); } catch {}
     return m;
   }
-  const fpOf = (m, id) => { id = String(id); if (id.startsWith('fp:')) return id.slice(3); if (id.startsWith('gone:')) return null; return m.get(id) || null; };
+  const fpOf = (m, id) => { id = String(id); if (id.startsWith('fp:')) return id.slice(3); if (id.startsWith('gone:')) return null; return m.get(id) || (typeof Playlists !== 'undefined' && Playlists.known?.(id)?.fp) || null; };
 
   // playlists before → after (one change of the person)
   function playlists(a, b) {
@@ -190,13 +190,39 @@ const Journal = (() => {
     return { gone: [...gone] };
   }
 
+  // The safety net: a sync never takes a song out of a playlist or out of Me gusta that nobody
+  // took out. Whatever either side had (L, R) and the merge left out comes back, unless the
+  // register says it was taken out (its latest event for it is a «del») or deleted for good.
+  // Before, a song one side couldn't place (its id unknown there: a YouTube one downloaded on
+  // the other device, a temporary one…) was dropped there, that side wrote the playlist
+  // without it and the other side took it out too: the playlists shrank by themselves.
+  function guard(M, L, R, events) {
+    const last = new Map();
+    for (const e of latest(events)) if (e.y === 'plt' || e.y === 'like') last.set(e.y + '\u0001' + (e.l || '') + '\u0001' + e.f, e.op);
+    const gone = new Set((M.hidden || []).filter(x => String(x).startsWith('gone:')).map(x => String(x).slice(5)));
+    const ok = f => f && !String(f).startsWith('gone:') && !gone.has(f);
+    let n = 0;
+    const back = (out, sources, key) => {
+      const have = new Set(out);
+      for (const src of sources) for (const f of src || []) {
+        if (have.has(f) || !ok(f) || last.get(key(f)) === 'del') continue;
+        out.push(f); have.add(f); n++;
+      }
+      return out;
+    };
+    const lm = new Map((L.lists || []).map(l => [l.id, l])), rm = new Map((R.lists || []).map(l => [l.id, l]));
+    M.lists = M.lists.map(l => ({ ...l, tracks: back([...l.tracks], [lm.get(l.id)?.tracks, rm.get(l.id)?.tracks], f => 'plt\u0001' + l.id + '\u0001' + f) }));
+    M.liked = back([...M.liked], [L.liked, R.liked], f => 'like\u0001\u0001' + f);
+    return n;
+  }
+
   // the other side's new songs since `since` (ms), not in `here` (a Set of huellas)
   function newSongsFrom(events, since) {
     return latest(events).filter(e => e.y === 'song' && e.op === 'add' && e.d !== doc.dev && e.t > since);
   }
 
   return {
-    load, playlists, hidden, songs, absorb, forget: fps => { const q = quiet; quiet = 0; forget(fps); quiet = q; }, apply, newSongsFrom, silently, silentlyAsync,
+    load, playlists, hidden, songs, absorb, forget: fps => { const q = quiet; quiet = 0; forget(fps); quiet = q; }, apply, guard, newSongsFrom, silently, silentlyAsync,
     events: () => doc.events.slice(), dev: () => doc.dev, ready: () => ready,
     goneNow: events => latest(events).filter(e => e.y === 'gone' && e.op === 'add').map(e => e.f),
   };
