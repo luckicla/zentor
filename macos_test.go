@@ -15,11 +15,12 @@ import (
 
 func TestBundleOf(t *testing.T) {
 	cases := map[string][2]string{
-		"/Applications/MixUp.app/Contents/MacOS/MixUp":        {"/Applications/MixUp.app", "/Applications"},
-		"/Volumes/USB/Música/MixUp.app/Contents/MacOS/MixUp":  {"/Volumes/USB/Música/MixUp.app", "/Volumes/USB/Música"},
-		"/Users/a/Downloads/MixUp 2.app/Contents/MacOS/MixUp": {"/Users/a/Downloads/MixUp 2.app", "/Users/a/Downloads"},
-		"/usr/local/bin/mixup":                                {"", "/usr/local/bin"},
-		"/x/MixUp.app/Contents/MacOS/sub/MixUp":               {"", "/x/MixUp.app/Contents/MacOS/sub"},
+		"/Applications/MixUp.app/Contents/MacOS/MixUp":               {"/Applications/MixUp.app", "/Applications"},
+		"/Volumes/USB/Música/MixUp.app/Contents/MacOS/MixUp":         {"/Volumes/USB/Música/MixUp.app", "/Volumes/USB/Música"},
+		"/Users/a/Downloads/MixUp 2.app/Contents/MacOS/MixUp":        {"/Users/a/Downloads/MixUp 2.app", "/Users/a/Downloads"},
+		"/Applications/MixUp.app/Contents/Resources/core/mixup-core": {"/Applications/MixUp.app", "/Applications"},
+		"/usr/local/bin/mixup":                                       {"", "/usr/local/bin"},
+		"/x/MixUp.app/Contents/MacOS/sub/MixUp":                      {"", "/x/MixUp.app/Contents/MacOS/sub"},
 	}
 	if runtime.GOOS == "windows" {
 		t.Skip("rutas de Mac")

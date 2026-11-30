@@ -1,7 +1,17 @@
 'use strict';
 // Lo que la página de MixUp puede pedirle a la app de escritorio
 const { contextBridge, ipcRenderer } = require('electron');
+// macOS: the window has no system title bar; the page leaves room for the
+// traffic lights (html.mac-frameless) from the first moment
+if (process.platform === 'darwin') {
+  const mark = () => document.documentElement.classList.add('mac-frameless');
+  if (document.documentElement) mark();
+  else { const mo = new MutationObserver(() => { if (document.documentElement) { mo.disconnect(); mark(); } }); mo.observe(document, { childList: true }); }
+}
 contextBridge.exposeInMainWorld('MixUpShell', {
+  platform: process.platform,
+  // macOS: the middle (px from the top) of the page's top bar, where the traffic lights go
+  macBar: mid => ipcRenderer.send('shell-macbar', mid),
   info: () => ipcRenderer.invoke('shell', 'info'),
   setIcon: name => ipcRenderer.invoke('shell', 'icon', name),
   check: () => ipcRenderer.invoke('shell', 'check'),
