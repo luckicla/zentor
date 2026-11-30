@@ -1,0 +1,37 @@
+/* macOS, the desktop app (desktop/): the window has no system title bar. The
+   traffic lights (the system's own) sit inside the app's top bar, so the bar
+   leaves room for them on the left (--mac-gap), is where the window is
+   dragged from (double click = zoom, native), and the MixUp logo goes to the
+   far right. The preload puts html.mac-frameless; nothing here applies
+   anywhere else (Windows, Android, a browser). In macOS full screen
+   (html.tb-full) the traffic lights are gone and so is the gap. */
+html.mac-frameless{--mac-gap:78px}
+html.mac-frameless.tb-full{--mac-gap:0px}
+
+/* Legacy: its own top bar (36 px): room on the left, logo on the right, no window buttons of ours */
+html.mac-frameless .tb-c{display:none}
+html.mac-frameless.tb .tb-l{padding-left:var(--mac-gap)}
+html.mac-frameless .tb-w{align-items:center;padding-right:14px}
+html.mac-frameless .tb-w .tb-ico{margin:0;width:20px;height:20px}
+html.mac-frameless .tbar{-webkit-app-region:drag}
+html.mac-frameless .tbar :is(button,input,a){-webkit-app-region:no-drag}
+
+/* 2.5: the 2.5 bar takes over (Legacy's goes away); the phone layout (narrow window) gets a 28 px strip */
+html.mac-frameless.d25 .tbar{display:none}
+html.mac-frameless.d25{--tb:0px}
+html.mac-frameless.d25.d25-phone:not(.tb-full){--tb:28px}
+html.mac-frameless.d25.d25-phone:not(.tb-full)::after{content:"";position:fixed;top:0;left:0;right:0;height:28px;z-index:60;-webkit-app-region:drag}
+
+/* 2.5 PC: the top bar */
+html.mac-frameless.d25-pc .v25::before{content:"";position:fixed;top:0;left:0;right:0;height:8px;z-index:9;-webkit-app-region:drag}
+html.mac-frameless.d25-pc .v-top{-webkit-app-region:drag}
+html.mac-frameless.d25-pc .v-top :is(button,input,label,a,select,.pc-sbox,.pc-drop){-webkit-app-region:no-drag}
+/* logo: far right of the bar (also with the menu collapsed) */
+html.mac-frameless.d25-pc .v25 .pc-top .pc-logo-btn{position:absolute;right:16px;top:50%;transform:translateY(-50%);display:flex!important;padding:0;z-index:2}
+/* the collapse button, after the traffic lights */
+html.mac-frameless:not(.tb-full).d25-pc .v25 .pc-top .pc-collapse{position:absolute;left:calc(var(--mac-gap) - 4px);top:50%;transform:translateY(-50%)}
+html.mac-frameless:not(.tb-full).d25-pc .v25 .pc-side-mini .pc-top .pc-tmid,
+html.mac-frameless:not(.tb-full).d25-pc .pc-side-mini .pc-top .pc-tmid{padding-left:44px}
+/* a window open over the bar (Ajustes, help, sheets): its clicks are its own, never a drag */
+html.mac-frameless:has(#settings.open,#help.on,.v-sheet-wrap.on) .v-top,
+html.mac-frameless:has(#settings.open,#help.on,.v-sheet-wrap.on) .v25::before{-webkit-app-region:no-drag}

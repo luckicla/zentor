@@ -203,10 +203,15 @@ jobs:
         with:
           go-version: '1.22'
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
       - name: Build
         env:
           GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
           GOOGLE_DESKTOP_CLIENT_SECRET: ${{ secrets.GOOGLE_DESKTOP_CLIENT_SECRET }}
+          ELECTRON: '1' # MixUp.app = la app de desktop/ (Electron) con este servidor dentro
         run: |
           # la misma cuenta que el exe (2.0.0 fue la build 260…)
           K=$(( ${{ github.run_number }} - 260 )); K=$(( K < 0 ? 0 : K ))
@@ -217,8 +222,10 @@ jobs:
           unzip -l dist-mac/MixUp-macOS.zip | grep -q 'MixUp.app/Contents/MacOS/MixUp'
           lipo -archs dist-mac/MixUp.app/Contents/MacOS/MixUp | grep -q arm64
           lipo -archs dist-mac/MixUp.app/Contents/MacOS/MixUp | grep -q x86_64
-          # it starts (headless) and answers with its version
-          MIXUP_ADDR=127.0.0.1:47899 HOME="$RUNNER_TEMP/h" dist-mac/MixUp.app/Contents/MacOS/MixUp -root "$RUNNER_TEMP/m" -headless &
+          # the server inside (the helper process of the app) starts (headless) and answers with its version
+          test -x dist-mac/MixUp.app/Contents/Resources/core/mixup-core
+          lipo -archs dist-mac/MixUp.app/Contents/Resources/core/mixup-core | grep -q arm64
+          MIXUP_ADDR=127.0.0.1:47899 HOME="$RUNNER_TEMP/h" dist-mac/MixUp.app/Contents/Resources/core/mixup-core -root "$RUNNER_TEMP/m" -headless &
           PID=$!
           for i in $(seq 1 20); do sleep 1; curl -sf http://127.0.0.1:47899/api/version && break; done
           test "$(curl -sf http://127.0.0.1:47899/api/version)" = "$V.${{ github.run_number }}"
@@ -243,7 +250,7 @@ jobs:
 
             La primera vez macOS avisa de que no puede comprobar el desarrollador (la app no está firmada con una cuenta de pago de Apple): clic derecho en MixUp → **Abrir** → **Abrir**. En macOS 15 o posterior: ábrela una vez, ve a **Ajustes del Sistema → Privacidad y seguridad** y pulsa **Abrir igualmente**. Si aun así no abre: `xattr -dr com.apple.quarantine /Applications/MixUp.app` en el Terminal.
 
-            Se abre en una ventana propia de Chrome, Edge, Brave o Chromium si tienes alguno (si no, en tu navegador).
+            Es una app propia (sin barra de título del sistema: los botones de cerrar, minimizar y ampliar van dentro de la barra de MixUp) y sale en el Dock como MixUp.
           files: |
             dist-mac/MixUp-macOS.dmg
             dist-mac/MixUp-macOS.zip

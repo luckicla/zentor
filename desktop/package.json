@@ -7,7 +7,8 @@
   "homepage": "https://luckicla.github.io/zentor/",
   "scripts": {
     "start": "electron .",
-    "dist": "electron-builder --win nsis portable --publish never"
+    "dist": "electron-builder --win nsis portable --publish never",
+    "dist:mac": "electron-builder --mac dir --universal --publish never"
   },
   "dependencies": {
     "electron-updater": "^6.3.9"
@@ -46,6 +47,20 @@
       "icon": "build/icon.ico",
       "signAndEditExecutable": false,
       "legalTrademarks": "MixUp"
+    },
+    "mac": {
+      "category": "public.app-category.music",
+      "icon": "build/icon.icns",
+      "identity": null,
+      "target": [{ "target": "dir" }],
+      "extendInfo": { "CFBundleDisplayName": "MixUp", "LSMinimumSystemVersion": "11.0", "NSHighResolutionCapable": true },
+      "extraResources": [
+        {
+          "from": "bin",
+          "to": "core",
+          "filter": ["mixup-core"]
+        }
+      ]
     },
     "nsis": {
       "oneClick": false,
