@@ -97,6 +97,29 @@ function up() {
   });
 }
 
+// the build number of the MixUp serving the page ("2.5.22.311" → 311), 0 if unknown
+function servedBuild() {
+  return new Promise(ok => {
+    const r = net.request({ url: URL + 'api/version', method: 'GET' });
+    const t = setTimeout(() => { try { r.abort(); } catch {} ok(0); }, 2500);
+    let body = '';
+    r.on('response', res => { res.on('data', d => { body += d; }); res.on('end', () => { clearTimeout(t); const m = String(body).trim().match(/(\d+)$/); ok(m ? Number(m[1]) : 0); }); });
+    r.on('error', () => { clearTimeout(t); ok(0); });
+    r.end();
+  });
+}
+// ask the MixUp on the port to quit (it only agrees if we're newer), then wait for the port
+function askQuit() {
+  return new Promise(done => {
+    const v = `${app.getVersion()}.${BUILD}`;
+    const r = net.request({ url: URL + 'api/quit?v=' + encodeURIComponent(v), method: 'POST' });
+    const finish = async () => { for (let i = 0; i < 30; i++) { if (!(await up())) break; await new Promise(x => setTimeout(x, 200)); } done(); };
+    r.on('response', res => { res.on('data', () => {}); finish(); });
+    r.on('error', () => finish());
+    r.end();
+  });
+}
+
 // (la primera vez lee toda la carpeta Música antes de contestar: con mucha
 // música, o en OneDrive, tarda; mientras el servidor siga vivo, se espera)
 async function waitCore(ms = 25000) {
@@ -177,7 +200,18 @@ app.whenReady().then(async () => {
   // el suyo le pide que se vaya y se queda la música; si el otro es más
   // nuevo, se queda el otro y la ventana usa ese
   startCore();
-  const ok = await waitCore();
+  let ok = await waitCore();
+  // an OLDER MixUp still serving the page (the app this one replaced, or one that wouldn't let go):
+  // ask it to quit with our version, start ours and use it — never show an old page in this window
+  if (ok && BUILD) {
+    const served = await servedBuild();
+    if (served && served < BUILD) {
+      log(`un MixUp más viejo (${served}) sirve la página: se le pide que se vaya`);
+      await askQuit();
+      if (!core) startCore();
+      ok = await waitCore();
+    }
+  }
   if (!win) return;
   if (!ok) {
     win.webContents.executeJavaScript(`document.body.classList.add('err')`).catch(() => {});
