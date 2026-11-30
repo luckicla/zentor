@@ -4154,6 +4154,19 @@ const TitleBar = (() => {
   if (!on || !bar) return { song() {} };
   bar.hidden = false;
   document.documentElement.classList.add('tb');
+  // macOS: the system's traffic lights are inside this bar (web/macbar.css): no buttons of ours,
+  // the logo goes to the far right, and the app tells the window where the lights go
+  const MAC = SH.platform === 'darwin';
+  if (MAC) {
+    const R = document.documentElement;
+    R.classList.add('mac-frameless');
+    const w = bar.querySelector('.tb-w'); if (w) w.append($('tbIco'));
+    const mid = () => R.classList.contains('d25-pc') ? Math.round(document.querySelector('.v-top')?.getBoundingClientRect().height / 2 + 8 || 38) : R.classList.contains('d25') ? 14 : 18;
+    let last = -1;
+    const tell = () => { const m = mid(); if (m !== last && typeof SH.macBar === 'function') { last = m; SH.macBar(m); } };
+    new MutationObserver(tell).observe(R, { attributes: true, attributeFilter: ['class'] });
+    addEventListener('resize', tell); tell();
+  }
   const paintWin = w => {
     if (!w) return;
     const R = document.documentElement.classList;
@@ -4174,7 +4187,7 @@ const TitleBar = (() => {
   syncNav();
   // moving the window from the empty parts up there (the app does it: the
   // mouse is followed even outside the window while the button is held)
-  if (typeof SH.drag === 'function') {
+  if (typeof SH.drag === 'function' && !MAC) {
     for (const el of bar.querySelectorAll('.tb-sp, .tb-t, .tb-ico')) {
       let on = false, raf = 0, last = null;
       el.addEventListener('pointerdown', e => {

@@ -21,11 +21,20 @@ const macUpdateBase = "https://github.com/luckicla/zentor/releases/download/mac-
 // /Applications/MixUp.app/Contents/MacOS/MixUp -> /Applications/MixUp.app
 func bundleOf(exe string) string {
 	exe = filepath.ToSlash(exe)
-	i := strings.LastIndex(exe, ".app/Contents/MacOS/")
-	if i < 0 || strings.Contains(exe[i+len(".app/Contents/MacOS/"):], "/") {
+	const mark = ".app/Contents/"
+	i := strings.LastIndex(exe, mark)
+	if i < 0 {
 		return ""
 	}
-	return filepath.FromSlash(exe[:i+len(".app")])
+	rest := exe[i+len(mark):]
+	// MacOS/<exe>: the Go app itself; Resources/core/<exe>: this same server
+	// as the helper process of the Electron app (desktop/)
+	for _, pre := range []string{"MacOS/", "Resources/core/"} {
+		if r, ok := strings.CutPrefix(rest, pre); ok && r != "" && !strings.Contains(r, "/") {
+			return filepath.FromSlash(exe[:i+len(".app")])
+		}
+	}
+	return ""
 }
 
 // appDirOf is the folder that counts as "where MixUp is" for the portable

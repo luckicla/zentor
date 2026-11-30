@@ -3,6 +3,12 @@
 # MixUp-macOS.dmg y de MixUp-macOS.zip (el zip es lo que usa la
 # actualización automática), más version.txt ("<versión> <sha256 del zip>").
 #
+# Con ELECTRON=1 la app es la de desktop/ (Electron, ventana sin barra de
+# título con los semáforos dentro de la barra de MixUp) y este mismo servidor
+# va dentro como proceso auxiliar (Contents/Resources/core/mixup-core, sin icono
+# en el Dock). Mismo nombre, mismo identificador (com.luckicla.mixup), mismo
+# zip y version.txt: la actualización automática no cambia.
+#
 # En un Mac (GitHub Actions: macos-latest) usa lipo, sips, iconutil, codesign
 # y hdiutil. En Linux sirve para probar: sin esas herramientas hace la .app
 # solo para Apple Silicon, sin icono ni dmg (con STRICT=1 falla en su lugar).
@@ -51,6 +57,7 @@ fi
 rm -f "$OUT/MixUp-arm64" "$OUT/MixUp-amd64"
 chmod 755 "$APP/Contents/MacOS/MixUp"
 
+if [ -z "$ELECTRON" ]; then
 # LSUIElement: el servidor no tiene ventana propia (la ventana es la del
 # navegador), así que no sale en el Dock ni macOS lo da por «no responde»
 cat > "$APP/Contents/Info.plist" <<PLIST
@@ -78,6 +85,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 </plist>
 PLIST
 printf 'APPL????' > "$APP/Contents/PkgInfo"
+fi
 
 # el icono (.icns) a partir de web/mixup.png
 if need sips && need iconutil; then
@@ -92,6 +100,24 @@ if need sips && need iconutil; then
   rm -rf "$SET"
 else
   echo "(sin sips/iconutil: sin icono)"
+fi
+
+# Electron: se hace la app de desktop/ (universal) con el servidor dentro
+if [ -n "$ELECTRON" ]; then
+  need npm || exit 1
+  [ -f "$APP/Contents/Resources/MixUp.icns" ] || { echo "falta el icono (.icns)" >&2; exit 1; }
+  mkdir -p desktop/bin desktop/build
+  cp "$APP/Contents/MacOS/MixUp" desktop/bin/mixup-core
+  chmod 755 desktop/bin/mixup-core
+  cp "$APP/Contents/Resources/MixUp.icns" desktop/build/icon.icns
+  (cd desktop && rm -rf dist && npm install --no-audit --no-fund && \
+    CSC_IDENTITY_AUTO_DISCOVERY=false npx electron-builder --mac dir --universal --publish never -c.mac.x64ArchFiles="Contents/Resources/core/mixup-core" \
+      -c.appId=com.luckicla.mixup -c.extraMetadata.version="$SHORT" -c.extraMetadata.mixupBuild="$BUILD")
+  EAPP=$(ls -d desktop/dist/mac-universal/MixUp.app desktop/dist/mac/MixUp.app 2>/dev/null | head -1)
+  [ -n "$EAPP" ] || { echo "electron-builder no hizo MixUp.app" >&2; exit 1; }
+  rm -rf "$APP"
+  cp -R "$EAPP" "$APP"
+  test -x "$APP/Contents/Resources/core/mixup-core"
 fi
 
 # firma ad hoc de toda la app (sin cuenta de desarrollador de Apple: no

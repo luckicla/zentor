@@ -18,6 +18,14 @@ const { spawn } = require('child_process');
 const PORT = 47811;
 const URL = `http://127.0.0.1:${PORT}/`;
 const UPDATES = 'https://github.com/luckicla/zentor/releases/download/pc-latest/';
+// macOS: the same app with no system title bar (the traffic lights sit inside
+// the page's own top bar); its server (the Go program) is a helper process
+// with no Dock icon of its own. It updates itself from the «mac-latest»
+// release (MixUp-macOS.zip + version.txt), the same files MixUp always used.
+const MAC = process.platform === 'darwin';
+const MAC_UPDATES = 'https://github.com/luckicla/zentor/releases/download/mac-latest/';
+let BUILD = 0; // the build number (what updates compare), put in package.json by the workflow
+try { BUILD = Number(require('./package.json').mixupBuild) || 0; } catch {}
 const portableDir = process.env.PORTABLE_EXECUTABLE_DIR || '';
 const portable = !!portableDir;
 
@@ -40,7 +48,7 @@ function log(m) {
 }
 
 function corePath() {
-  const packed = path.join(process.resourcesPath || '', 'core', 'mixup-core.exe');
+  const packed = path.join(process.resourcesPath || '', 'core', MAC ? 'mixup-core' : 'mixup-core.exe');
   if (fs.existsSync(packed)) return packed;
   // para probar sin compilar el instalador: el exe de Go al lado (desktop/bin)
   const dev = path.join(__dirname, 'bin', process.platform === 'win32' ? 'mixup-core.exe' : 'mixup-core');
@@ -89,6 +97,29 @@ function up() {
   });
 }
 
+// the build number of the MixUp serving the page ("2.5.22.311" → 311), 0 if unknown
+function servedBuild() {
+  return new Promise(ok => {
+    const r = net.request({ url: URL + 'api/version', method: 'GET' });
+    const t = setTimeout(() => { try { r.abort(); } catch {} ok(0); }, 2500);
+    let body = '';
+    r.on('response', res => { res.on('data', d => { body += d; }); res.on('end', () => { clearTimeout(t); const m = String(body).trim().match(/(\d+)$/); ok(m ? Number(m[1]) : 0); }); });
+    r.on('error', () => { clearTimeout(t); ok(0); });
+    r.end();
+  });
+}
+// ask the MixUp on the port to quit (it only agrees if we're newer), then wait for the port
+function askQuit() {
+  return new Promise(done => {
+    const v = `${app.getVersion()}.${BUILD}`;
+    const r = net.request({ url: URL + 'api/quit?v=' + encodeURIComponent(v), method: 'POST' });
+    const finish = async () => { for (let i = 0; i < 30; i++) { if (!(await up())) break; await new Promise(x => setTimeout(x, 200)); } done(); };
+    r.on('response', res => { res.on('data', () => {}); finish(); });
+    r.on('error', () => finish());
+    r.end();
+  });
+}
+
 // (la primera vez lee toda la carpeta Música antes de contestar: con mucha
 // música, o en OneDrive, tarda; mientras el servidor siga vivo, se espera)
 async function waitCore(ms = 25000) {
@@ -101,6 +132,7 @@ async function waitCore(ms = 25000) {
 }
 
 function iconPath() {
+  if (MAC) return undefined; // the Dock icon is the bundle's own (MixUp.icns)
   const p = path.join(process.resourcesPath || '', 'icon.ico');
   if (fs.existsSync(p)) return p;
   const dev = path.join(__dirname, 'build', 'icon.ico');
@@ -117,6 +149,9 @@ function createWindow() {
     // no title bar: the app goes up to the window's edge, and the page puts
     // the arrows, what's playing and its own minimize/maximize/close there
     frame: false,
+    // macOS: no title bar, but the traffic lights stay (system ones), inside
+    // the page's top bar (the page moves them with shell-macbar)
+    ...(MAC ? { frame: true, titleBarStyle: 'hidden', trafficLightPosition: { x: 20, y: 31 }, fullscreenable: true } : {}),
     show: false,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
@@ -127,7 +162,14 @@ function createWindow() {
       spellcheck: false,
     },
   });
-  Menu.setApplicationMenu(null);
+  if (MAC) {
+    // (copy / paste / Cmd+Q / full screen need a menu on a Mac)
+    Menu.setApplicationMenu(Menu.buildFromTemplate([
+      { role: 'appMenu' }, { role: 'editMenu' },
+      { label: 'Ver', submenu: [{ role: 'togglefullscreen' }] },
+      { role: 'windowMenu' },
+    ]));
+  } else Menu.setApplicationMenu(null);
   win.once('ready-to-show', () => win.show());
   win.loadFile(path.join(__dirname, 'splash.html'));
   // enlaces de fuera (GitHub, YouTube, Wikipedia…): en el navegador
@@ -158,19 +200,37 @@ app.whenReady().then(async () => {
   // el suyo le pide que se vaya y se queda la música; si el otro es más
   // nuevo, se queda el otro y la ventana usa ese
   startCore();
-  const ok = await waitCore();
+  let ok = await waitCore();
+  // an OLDER MixUp still serving the page (the app this one replaced, or one that wouldn't let go):
+  // ask it to quit with our version, start ours and use it — never show an old page in this window
+  if (ok && BUILD) {
+    const served = await servedBuild();
+    if (served && served < BUILD) {
+      log(`un MixUp más viejo (${served}) sirve la página: se le pide que se vaya`);
+      await askQuit();
+      if (!core) startCore();
+      ok = await waitCore();
+    }
+  }
   if (!win) return;
   if (!ok) {
     win.webContents.executeJavaScript(`document.body.classList.add('err')`).catch(() => {});
     return;
   }
   await win.loadURL(URL);
+  if (MAC) { macCleanup(); macDockIcon(); }
   firstLogo();
   setTimeout(checkUpdates, 15000);
   setInterval(checkUpdates, 6 * 3600e3);
 });
 
 app.on('window-all-closed', () => app.quit());
+// click on the Dock icon: the window comes back (minimized, or hidden)
+app.on('activate', () => {
+  if (!win) return;
+  if (win.isMinimized()) win.restore();
+  win.show(); win.focus();
+});
 app.on('before-quit', () => {
   quitting = true;
   if (core) { try { core.kill(); } catch {} }
@@ -197,6 +257,13 @@ ipcMain.on('shell-drag', (_e, phase, x, y, rel) => {
   } else if (phase === 'move' && dragFrom) {
     win.setPosition(Math.round(dragFrom.wx + x - dragFrom.x), Math.round(dragFrom.wy + y - dragFrom.y));
   } else dragFrom = null;
+});
+
+// macOS: where the traffic lights go (the page says the middle of its top bar, in px)
+ipcMain.on('shell-macbar', (_e, mid) => {
+  if (!MAC || !win || typeof win.setWindowButtonPosition !== 'function') return;
+  const y = Math.round(Math.min(120, Math.max(0, Number(mid) || 0)) - 7);
+  try { win.setWindowButtonPosition({ x: 20, y: Math.max(0, y) }); } catch {}
 });
 
 ipcMain.handle('shell', async (_e, what, arg) => {
@@ -232,6 +299,21 @@ function firstLogo() {
 // tareas y los accesos directos (menú Inicio y escritorio)
 async function setIcon(name) {
   if (!win || !/^[a-z]+$/.test(name)) return false;
+  if (MAC) {
+    // the Dock icon (while it's open; remembered for the next time)
+    try {
+      const r = await fetch(URL + 'icons/' + name + '.png');
+      if (!r.ok) return false;
+      const dir = path.join(app.getPath('userData'), 'iconos');
+      fs.mkdirSync(dir, { recursive: true });
+      const f = path.join(dir, name + '.png');
+      fs.writeFileSync(f, Buffer.from(await r.arrayBuffer()));
+      const img = nativeImage.createFromPath(f);
+      if (!img.isEmpty() && app.dock) app.dock.setIcon(img);
+      fs.writeFileSync(path.join(dir, 'dock.txt'), name);
+      return true;
+    } catch { return false; }
+  }
   try {
     const r = await fetch(URL + 'icons/' + name + '.ico');
     if (!r.ok) return false;
@@ -271,6 +353,76 @@ async function autoOn() {
   if (!win) return true;
   try { return (await win.webContents.executeJavaScript('(() => { try { return Settings.get().autoUpdate !== false } catch (e) { return true } })()')) !== false; }
   catch { return true; }
+}
+
+/* ---------- macOS ---------- */
+
+// the icon chosen before (Ajustes → Icono de la app) comes back in the Dock
+function macDockIcon() {
+  try {
+    const dir = path.join(app.getPath('userData'), 'iconos');
+    const name = fs.readFileSync(path.join(dir, 'dock.txt'), 'utf8').trim();
+    if (!/^[a-z]+$/.test(name)) return;
+    const img = nativeImage.createFromPath(path.join(dir, name + '.png'));
+    if (!img.isEmpty() && app.dock) app.dock.setIcon(img);
+  } catch {}
+}
+
+// the MixUp from before this app was a Chrome/Edge window: if one is still
+// open (the update that brought this app), it goes
+function macCleanup() {
+  try {
+    const prof = path.join(os.homedir(), 'Library', 'Application Support', 'MixUp', 'browser');
+    if (fs.existsSync(prof)) spawn('pkill', ['-TERM', '-f', 'user-data-dir=' + prof], { stdio: 'ignore' }).on('error', () => {});
+  } catch {}
+}
+
+let macNew = null; // { version, tmp, app } unpacked and ready to be put in place
+const macBundle = () => path.resolve(process.execPath, '..', '..', '..');
+
+async function checkMac(manual) {
+  tell({ state: 'checking' });
+  const f = (await getText(MAC_UPDATES + 'version.txt')).trim().split(/\s+/);
+  if (f.length < 2) throw new Error('version.txt vacío');
+  const [ver, sha] = f;
+  const rb = Number(ver.split('.').pop()) || 0;
+  if (!(rb > BUILD)) { tell({ state: 'none', version: app.getVersion() }); return; }
+  if (!manual && !(await autoOn())) { tell({ state: 'available', version: ver }); return; }
+  const bundle = macBundle();
+  if (!/\.app$/.test(bundle)) throw new Error('solo se actualiza MixUp.app');
+  if (bundle.includes('/AppTranslocation/')) throw new Error('arrastra MixUp a Aplicaciones para que se actualice solo');
+  let tmp;
+  try { tmp = fs.mkdtempSync(path.join(path.dirname(bundle), '.MixUp-update-')); }
+  catch { throw new Error('no se puede escribir en ' + path.dirname(bundle) + ' (mueve MixUp a Aplicaciones)'); }
+  try {
+    tell({ state: 'downloading', pct: 0, version: ver });
+    const zip = path.join(tmp, 'MixUp-macOS.zip');
+    await download(MAC_UPDATES + 'MixUp-macOS.zip', zip, sha);
+    // ditto keeps permissions, links and the signature of the bundle
+    await new Promise((ok, ko) => require('child_process').execFile('/usr/bin/ditto', ['-xk', zip, path.join(tmp, 'x')], e => e ? ko(e) : ok()));
+    const na = path.join(tmp, 'x', 'MixUp.app');
+    if (!fs.existsSync(path.join(na, 'Contents', 'MacOS', 'MixUp'))) throw new Error('el zip no trae MixUp.app');
+    macNew = { version: ver, tmp, app: na };
+  } catch (e) { try { fs.rmSync(tmp, { recursive: true, force: true }); } catch {} throw e; }
+  log('mac: ' + ver + ' lista');
+  tell({ state: 'ready', version: ver });
+}
+
+// MixUp.app → MixUp.old.app, the new one in its place; a shell waits for this
+// to close, removes the leftovers and opens the new one
+async function installMac() {
+  const bundle = macBundle(), old = bundle.replace(/\.app$/, '') + '.old.app';
+  tell({ state: 'installing', version: macNew.version });
+  try { fs.rmSync(old, { recursive: true, force: true }); } catch {}
+  fs.renameSync(bundle, old);
+  try { fs.renameSync(macNew.app, bundle); } catch (e) { fs.renameSync(old, bundle); throw e; }
+  const q = x => "'" + String(x).replace(/'/g, "'\\''") + "'";
+  const sh = `while kill -0 ${process.pid} 2>/dev/null; do sleep 0.2; done; rm -rf ${q(old)} ${q(macNew.tmp)}; open ${q(bundle)}`;
+  const c = spawn('/bin/sh', ['-c', sh], { detached: true, stdio: 'ignore' });
+  c.unref();
+  quitting = true;
+  if (core) { try { core.kill(); } catch {} }
+  setTimeout(() => app.exit(0), 300);
 }
 
 /* ---------- la portable: se baja la nueva y se pone en el sitio de esta ----------
@@ -441,6 +593,11 @@ function installUpdate() {
   if (!updState || updState.state !== 'ready') { wantInstall = true; checkUpdates(true); return false; }
   installing = true;
   log('instalando ' + updState.version);
+  if (MAC) {
+    if (!macNew) { installing = false; return false; }
+    installMac().catch(e => { log('mac: ' + e.message); installing = false; tell({ state: 'error', msg: e.message }); });
+    return true;
+  }
   if (portable) {
     if (!portableNew) { installing = false; return false; }
     installPortable().catch(e => { log('portable: ' + e.message); installing = false; tell({ state: 'error', msg: e.message }); });
@@ -465,6 +622,7 @@ async function checkUpdates(manual) {
   if (updState && updState.state === 'downloading') return;
   checking = true;
   try {
+    if (MAC) { await checkMac(manual); return; }
     if (portable) { await checkPortable(manual); return; }
     if (!au) {
       au = require('electron-updater').autoUpdater;
