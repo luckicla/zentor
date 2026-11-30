@@ -13,16 +13,16 @@
     albums: { label: 'Álbumes', icon: 'album', groups: 'album' },
     artists: { label: 'Artistas', icon: 'artist', groups: 'artist' },
     songs: { label: 'Canciones', icon: 'note', songs: () => Mix.tracks() },
-    liked: { label: 'Me gusta', icon: 'heart', songs: () => Mix.playlist('liked')?.tracks || [], natural: true, play: (list, id, sort) => sort === 'recent' ? Mix.playPlaylist('liked', id) : Mix.playContext(list, list.findIndex(x => x.id === id), 'Me gusta') },
+    liked: { label: 'Me gusta', icon: 'heart', songs: () => Mix.playlist('liked')?.tracks || [], natural: true, play: (list, id, sort) => sort === 'recent' ? Mix.playPlaylist('liked', id, null) : Mix.playContext(list, list.findIndex(x => x.id === id), 'Me gusta') },
     youtube: { label: 'YouTube', icon: '<rect x="2.5" y="5.5" width="19" height="13" rx="4"/><path d="M10 9v6l5-3z" fill="currentColor" stroke="none"/>', songs: ytOnly },
     files: { label: 'Archivos', icon: '<path d="M4 4h10l6 6v10H4z"/><path d="M14 4v6h6"/>', songs: () => Mix.tracks().filter(x => !x.yt && x.src !== 'soundcloud') },
     recent: { label: 'Añadidas hace poco', icon: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>', songs: () => Mix.tracks().filter(x => x.added).sort((a, b) => (b.added || 0) - (a.added || 0)).slice(0, 300), fixed: true },
   };
   const DEFAULT = ['playlists', 'albums', 'artists', 'songs', 'liked', 'youtube'];
   const SORTS = {
-    recent: 'Recientes', az: 'A-Z', artist: 'Artista', album: 'Álbum', plays: 'Más escuchadas',
+    recent: 'Recientes', oldest: 'Antiguas', az: 'A-Z', artist: 'Artista', album: 'Álbum', year: 'Año', duration: 'Duración', plays: 'Más escuchadas',
   };
-  const sortsFor = id => { const s = SECTIONS[id]; if (s.fixed) return []; if (s.groups === 'album') return ['recent', 'az', 'artist', 'plays']; if (s.groups) return ['recent', 'az', 'plays']; return ['recent', 'az', 'artist', 'album', 'plays']; };
+  const sortsFor = id => { const s = SECTIONS[id]; if (s.fixed) return []; if (s.groups === 'album') return ['recent', 'az', 'artist', 'plays']; if (s.groups) return ['recent', 'az', 'plays']; return ['recent', 'oldest', 'az', 'artist', 'album', 'year', 'duration', 'plays']; };
   const sections = () => { const v = Mix.settings.get().v25LibSections; const l = (Array.isArray(v) ? v : DEFAULT).filter(id => SECTIONS[id]); return l.length ? l : ['songs']; };
   const getSort = id => { const s = (Mix.settings.get().v25LibSort || {})[id]; return sortsFor(id).includes(s) ? s : 'recent'; };
   const getView = id => { const v = (Mix.settings.get().v25LibView || {})[id]; return v === 'list' || v === 'grid' ? v : (id === 'playlists' ? 'list' : 'grid'); };
@@ -52,6 +52,9 @@
     if (sort === 'az') list.sort((a, b) => LV.cmp(a.title, b.title));
     else if (sort === 'artist') list.sort((a, b) => LV.cmp(a.artist, b.artist) || LV.cmp(a.album, b.album) || (a.num || 0) - (b.num || 0));
     else if (sort === 'album') list.sort((a, b) => LV.cmp(a.album, b.album) || (a.num || 0) - (b.num || 0) || LV.cmp(a.title, b.title));
+    else if (sort === 'oldest') list.sort((a, b) => (a.added || 0) - (b.added || 0) || LV.cmp(a.title, b.title));
+    else if (sort === 'year') list.sort((a, b) => (b.year || 0) - (a.year || 0) || LV.cmp(a.artist, b.artist));
+    else if (sort === 'duration') list.sort((a, b) => (b.duration || 0) - (a.duration || 0));
     else if (sort === 'plays') list.sort((a, b) => ((pm && pm.get(b.id)) || 0) - ((pm && pm.get(a.id)) || 0) || LV.cmp(a.title, b.title));
     else if (!s.natural) list.sort((a, b) => (b.added || 0) - (a.added || 0) || LV.cmp(a.title, b.title));
     return list;

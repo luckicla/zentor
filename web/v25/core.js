@@ -116,7 +116,10 @@ const Mix = (() => {
       if (list) { const l = ids(list); player.playContext(l, Math.max(0, l.indexOf(id))); return; }
       zt()?.playContext({ type: 'all' }, id);
     },
-    playPlaylist(id, startId) { zt()?.playContext({ type: 'list', id }, startId || undefined); },
+    // sort: a Legacy sort key (Library.sortTracks) = play in the order shown; undefined = the one saved for it; null = its own order
+    playPlaylist(id, startId, sort) { if (sort === undefined) sort = getPlSort(id); zt()?.playContext({ type: 'list', id, ...(sort && sort !== 'custom' ? { sort } : {}) }, startId || undefined); },
+    getPlSort: id => getPlSort(id),
+    setPlSort(id, k) { if (id === 'liked') Settings.set({ v25PlSort: { ...(Settings.get().v25PlSort || {}), liked: k } }); else P()?.setSort(id, k); },
     playAlbum(key, startId) { const a = albums().find(x => x.key === key); if (a) zt()?.playContext({ type: 'album', key, name: a.name }, startId || undefined); },
     playArtist(key, startId) { const a = artists().find(x => x.key === key); if (a) zt()?.playContext({ type: 'artist', key, name: a.name }, startId || undefined); },
     playAll(startId) { zt()?.playContext({ type: 'all' }, startId || undefined); },
@@ -168,7 +171,7 @@ const Mix = (() => {
     const ts = [...new Set(l.tracks || [])].map(byId).filter(Boolean);
     const withCover = ts.filter(t => t.cover || t.yt);
     return {
-      id: l.id, name: l.name, liked: !!l.liked, tracks: ts, count: ts.length, src: l.src || null,
+      id: l.id, name: l.name, liked: !!l.liked, sort: l.sort || '', tracks: ts, count: ts.length, src: l.src || null,
       cover: l.liked ? '' : l.cover ? '/plcover/' + l.id + '?v=' + l.cover : (withCover[0] ? cover(withCover[0]) : ''),
       covers: withCover.slice(0, 4).map(t => cover(t)), // for a mosaic (4 covers) when there's no picture of its own
     };
@@ -181,6 +184,8 @@ const Mix = (() => {
     if (showLiked) out.unshift(plOut(p.get('liked')));
     return out;
   }
+  // how a playlist is sorted (Ordenar): the playlist's own (Legacy-shared); Me gusta: setting v25PlSort
+  const getPlSort = id => (id === 'liked' ? (Settings.get().v25PlSort || {}).liked : P()?.get(id)?.sort) || 'custom';
   const playlist = id => { const l = P()?.get(id); return l ? plOut(l) : null; };
   const pl = {
     create: (name, list) => P()?.create(name, ids(list)),

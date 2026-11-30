@@ -260,7 +260,7 @@ function contextIdx() {
   // meanwhile, and the playlist again as soon as it's there)
   // the order shown in the library (Ordenar), if one was chosen
   const inOrder = idx => {
-    if (!context.sort || !window.Library?.sortTracks) return idx;
+    if (!context.sort || typeof Library === 'undefined' || !Library.sortTracks) return idx;
     return Library.sortTracks(idx.map(i => tracks[i]), context.sort).map(t => idIndex.get(t.id));
   };
   if (context.type === 'list') {
