@@ -84,6 +84,7 @@ const DEFAULTS = {
   syncMusic: true,    // phone <-> PC: copy new songs too
   netInfo: true,      // PC: artist photo and bio from the internet
   shadows: true,
+  btnGlow: true,       // coloured shadows / glows of the accent buttons and icons (the logo, play, pills…)
   uiFont: 'grotesk', // font of the whole interface (the song title has its own)
   logoMode: 'zentor', // top logo: zentor | custom | none
   logoText: '',      // off = no shadow anywhere
@@ -93,6 +94,7 @@ const DEFAULTS = {
   logoColors: null,   // six colours (Z E N T O R) when logo is 'custom'
   flatGlow: 0.6,      // with bg 'flat': how much the accent colours light it up
   radius: 14,
+  radiusFine: false,   // show the fine slider for the corners next to «Esquinas»
   tilt: true,
   font: 'vt',
   scan: false,
@@ -155,7 +157,7 @@ const DEFAULTS = {
   wrDay: true, wrWeek: true, wrMonth: true, wrQuarter: true, // Wrapped (Ajustes → Estadísticas)
   wrName: '',            // the name your friends see in what you share
   dlFormat: 'auto',     // PC: the format downloads are saved in: auto (as YouTube gives it) | mp3 | m4a | opus | ogg | flac | wav
-  ytAhead: 'cache',      // YouTube: the next songs ahead: off | cache (for a while) | keep (downloaded for good)
+  ytAhead: 'cache',      // YouTube: the next songs ahead: off | cache (for a while: the app's internal cache, never shown as a download nor added to your music) | keep (downloaded for good, only if you choose it)
   ytProgressive: true,   // YouTube: play while it's still coming
   ytAutoQ: true,         // YouTube: lower the quality when the connection is slow
   ytQuality: 'high',     // high | normal | low | min (with ytAutoQ, the most it uses)
@@ -431,6 +433,7 @@ const Settings = (() => {
     if (bgCat) { const lk = !!s.coverFull && !isDesk(); bgCat.classList.toggle('off', lk); const sm = bgCat.querySelector('small'); if (sm) sm.textContent = lk ? 'Sin efecto con la portada a lo ancho' : 'Portada, imagen o liso'; }
     root.classList.toggle('no-play-shadow', !s.playShadow);
     root.classList.toggle('no-shadows', !s.shadows);
+    root.classList.toggle('no-btn-glow', !s.btnGlow);
     root.classList.toggle('no-text-shadow', !s.textShadow);
     root.dataset.font = s.font;
     document.querySelector('meta[name=theme-color]')?.setAttribute('content', p.bg);
@@ -640,6 +643,9 @@ window.Perf = Perf;
   let holdT = 0, holdEl = null;
   panel.addEventListener('pointerdown', e => {
     const el = e.target.closest(PEEK); if (!el) return;
+    // (a block with its own preview right there — «Fondo del reproductor» — or marked data-nopeek:
+    // the panel stays, you're already seeing the change in it)
+    if (el.closest('.pbg25, [data-nopeek]')) return;
     clearTimeout(holdT);
     const range = el.matches('input[type=range]');
     holdT = setTimeout(() => {
@@ -927,9 +933,10 @@ window.Perf = Perf;
     $('wallOpts').hidden = s.bg !== 'wall';
     $('coverOpts').hidden = s.bg !== 'cover';
     $('flatOpts').hidden = s.bg !== 'flat';
+    $('fineRow').hidden = !s.radiusFine;
     $('logoTextRow').hidden = s.logoMode !== 'custom';
     if (document.activeElement !== $('logoText')) $('logoText').value = s.logoText || '';
-    $('playShadowRow').hidden = $('textShadowRow').hidden = !s.shadows;
+    $('playShadowRow').hidden = $('textShadowRow').hidden = $('btnGlowRow').hidden = !s.shadows;
     if ($('hapticOpts')) $('hapticOpts').hidden = !s.haptics;
     const prev = $('wallPrev');
     prev.classList.toggle('has', !!s.wallVer);

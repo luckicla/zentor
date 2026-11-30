@@ -514,9 +514,11 @@
       function act(t, play) {
         const a = t.dataset.act, id = t.dataset.id;
         const full = g => { if (g && g.tracks && g.tracks.length) { Mix.haptic('tap'); return true; } Mix.toast('Está vacía'); return false; };
-        if (a === 'pl') return play ? (full(Mix.playlist(id)) && Mix.playPlaylist(id)) : V25.go('library', { playlist: id });
-        if (a === 'album') return play ? (full(Mix.album(id)) && Mix.playAlbum(id)) : V25.go('library', { album: id });
-        if (a === 'artist') return play ? (full(Mix.artist(id)) && Mix.playArtist(id)) : V25.go('library', { artist: id });
+        // (the ▶ of what is playing is a ‖: it pauses / resumes instead of starting again)
+        const cur = k => play && window.Live25?.is(k, id);
+        if (a === 'pl') return cur('playlist') ? Mix.toggle() : play ? (full(Mix.playlist(id)) && Mix.playPlaylist(id)) : V25.go('library', { playlist: id });
+        if (a === 'album') return cur('album') ? Mix.toggle() : play ? (full(Mix.album(id)) && Mix.playAlbum(id)) : V25.go('library', { album: id });
+        if (a === 'artist') return cur('artist') ? Mix.toggle() : play ? (full(Mix.artist(id)) && Mix.playArtist(id)) : V25.go('library', { artist: id });
         if (a === 'track') { const l = lists[t.dataset.l]; if (l) Mix.playContext(l.items, +t.dataset.i, l.name); else Mix.playTrack(id); return; }
         if (a === 'yth' && /^pt-/.test(id)) return ptAct(id, +t.dataset.i, play);
         if (a === 'yth') return play ? ytPlay(ytItem(t)) : ytOpen(ytItem(t));
@@ -549,7 +551,8 @@
       }
       function updateArrows() { requestAnimationFrame(() => { if (!dead) el.querySelectorAll('.hm-row').forEach(arrowsOf); }); }
       // (el is the content slot, shared by every view: the listener goes away on unmount)
-      const onRowScroll = e => { if (e.target.classList?.contains('hm-row')) arrowsOf(e.target); };
+      let rowRaf = 0; // una lectura de layout por fotograma como mucho, para no frenar el desplazamiento con el dedo
+      const onRowScroll = e => { const r = e.target; if (!r.classList?.contains('hm-row') || rowRaf) return; rowRaf = requestAnimationFrame(() => { rowRaf = 0; if (!dead) arrowsOf(r); }); };
       el.addEventListener('scroll', onRowScroll, true);
       const onResize = () => updateArrows();
       addEventListener('resize', onResize);
@@ -572,7 +575,7 @@
             const r = e.target.closest('[data-id]'); if (!r) return;
             const id = r.dataset.id;
             const mv = e.target.closest('[data-mv]');
-            if (mv) { const i = c.order.indexOf(id), j = i + +mv.dataset.mv; if (j < 0 || j >= c.order.length) return; [c.order[i], c.order[j]] = [c.order[j], c.order[i]]; saveConfig(c); paint(); return; }
+            if (mv) { const i = c.order.indexOf(id), j = i + +mv.dataset.mv; if (j < 0 || j >= c.order.length) return; [c.order[i], c.order[j]] = [c.order[j], c.order[i]]; saveConfig(c); V25.flip ? V25.flip(b, '.hm-cfg-r', 'data-id', paint) : paint(); return; }
             if (e.target.closest('[data-sw]')) { c.hidden = c.hidden.includes(id) ? c.hidden.filter(x => x !== id) : [...c.hidden, id]; saveConfig(c); paint(); }
           };
         } });

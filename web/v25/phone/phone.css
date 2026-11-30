@@ -24,7 +24,7 @@ html.d25-phone .v-bar.p25-bar{display:block;padding:0 6px;background:rgba(var(--
 html.d25-phone.no-shadows .v-bar.p25-bar{box-shadow:none}
 html.d25-phone .p25-bar-in{display:flex;height:100%;align-items:stretch}
 html.d25-phone .p25-bar-btn{position:relative;flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;color:var(--v-muted);-webkit-tap-highlight-color:transparent;transition:color var(--v-fast)}
-html.d25-phone .p25-bar-ic{position:relative;display:grid;place-items:center;width:56px;height:32px;border-radius:max(4px,calc(var(--p25-r) * 1.2))}
+html.d25-phone .p25-bar-ic{position:relative;display:grid;place-items:center;width:56px;height:32px;border-radius:max(0px,calc(var(--p25-r-l) - 8px))}
 html.d25-phone .p25-bar-ic::before{content:"";position:absolute;inset:0;border-radius:inherit;background:rgba(var(--v-accent-rgb),.2);opacity:0;transform:scaleX(.5);transition:opacity var(--v-mid) var(--v-ease),transform var(--v-mid) var(--v-ease)}
 html.d25-phone .p25-bar-ic .v-ic{position:relative;transition:transform var(--v-fast) var(--v-ease)}
 html.d25-phone .p25-bar-lb{max-width:100%;padding:0 2px;font-size:11px;font-weight:700;letter-spacing:.2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -53,7 +53,7 @@ html.d25-phone .v-mini.p25-mini.enter{animation:p25up var(--v-slow) var(--v-ease
 html.d25-phone .p25-mini-in{display:flex;align-items:center;height:100%;padding:0 4px 2px 8px;gap:4px}
 html.d25-phone .p25-mini-track{flex:1;min-width:0;height:100%;display:flex;align-items:center;gap:10px;-webkit-tap-highlight-color:transparent}
 html.d25-phone .p25-mini.cover-right .p25-mini-track{flex-direction:row-reverse;padding-right:2px}
-html.d25-phone .p25-mini-art .v-art{width:44px;height:44px;border-radius:calc(var(--p25-r) * .55)}
+html.d25-phone .p25-mini-art .v-art{width:44px;height:44px;border-radius:max(0px,calc(var(--p25-r) - 6px))}
 html.d25-phone .p25-mini-tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px;line-height:1.25}
 html.d25-phone .p25-mini-tx b{font-size:14px;font-weight:800}
 html.d25-phone .p25-mini-tx small{font-size:12.5px;font-family:var(--f-cond);font-weight:700;color:var(--pink)}
@@ -152,9 +152,20 @@ html.d25-phone .p25-fp .v-ibtn.pop .v-ic,html.d25-phone .p25-fp-play.pop{animati
 /* the progress bar */
 html.d25-phone .p25-fp-seek{height:32px;display:flex;align-items:center;margin-top:4px;touch-action:none}
 html.d25-phone .p25-fp-seek mix-progress{width:100%;--mp-played:var(--v-accent)}
-html.d25-phone .p25-range{height:5px;border-radius:5px;background:linear-gradient(90deg,var(--v-accent) var(--p,0%),rgba(var(--v-fg-rgb),.18) var(--p,0%))}
-html.d25-phone .p25-range::-webkit-slider-thumb{width:16px;height:16px;background:var(--v-fg);box-shadow:0 1px 6px rgba(0,0,0,.35)}
-html.d25-phone .p25-range::-moz-range-thumb{width:16px;height:16px;background:var(--v-fg)}
+/* The input is the tall box to grab (24px); the 5px rail is its ::-webkit-slider-runnable-track and the thumb is
+   centred on it with a negative margin (Chrome / Android WebView put a thumb on the TOP of a rail otherwise, so it
+   looked lower than the line). The fill is drawn so that its end is at the CENTRE of the thumb: the thumb's
+   travel is the width minus its own width, so the gradient spans that and two caps (half a thumb each) close the ends. */
+html.d25-phone .p25-range{--th-w:16px;--th-h:16px;--rail:5px;--fill:var(--v-accent);--rest:rgba(var(--v-fg-rgb),.18);height:24px;background:transparent;border-radius:0;overflow:visible}
+html.d25-phone .p25-fp-vol .p25-range{--th-w:20px}
+html.d25-phone .p25-range::-webkit-slider-runnable-track{height:var(--rail);border-radius:var(--rail);
+  background:linear-gradient(var(--fill),var(--fill)) 0 0 / calc(var(--th-w) / 2) 100% no-repeat,
+    linear-gradient(var(--rest),var(--rest)) 100% 0 / calc(var(--th-w) / 2) 100% no-repeat,
+    linear-gradient(90deg,var(--fill) var(--p,0%),var(--rest) var(--p,0%)) calc(var(--th-w) / 2) 0 / calc(100% - var(--th-w)) 100% no-repeat}
+html.d25-phone .p25-range::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:var(--th-w);height:var(--th-h);margin-top:calc((var(--rail) - var(--th-h)) / 2);background:var(--v-fg);box-shadow:0 1px 6px rgba(0,0,0,.35)}
+html.d25-phone .p25-range::-moz-range-track{height:var(--rail);border-radius:var(--rail);background:var(--rest)}
+html.d25-phone .p25-range::-moz-range-progress{height:var(--rail);border-radius:var(--rail);background:var(--fill)}
+html.d25-phone .p25-range::-moz-range-thumb{width:var(--th-w);height:var(--th-h);background:var(--v-fg)}
 html.d25-phone .p25-fp-seek .p25-wave{display:block;width:100%;height:32px;cursor:pointer;touch-action:none}
 html.d25-phone .p25-fp-times{display:flex;justify-content:space-between;margin-top:2px;font-size:12px;font-variant-numeric:tabular-nums;color:var(--v-muted);contain:layout}
 html.d25-phone .p25-fp-times .cur{color:var(--pink)}
@@ -164,7 +175,7 @@ html.d25-phone .p25-fp-ctrls .v-ibtn{width:52px;height:52px;opacity:1}
 html.d25-phone .p25-fp-sh,html.d25-phone .p25-fp-rp{position:relative;opacity:.8!important}
 html.d25-phone .p25-fp-sh.on,html.d25-phone .p25-fp-rp.on{opacity:1!important;color:var(--pink)}
 html.d25-phone .p25-fp-sh.on::after,html.d25-phone .p25-fp-rp.on::after{content:"";position:absolute;bottom:4px;left:50%;width:5px;height:5px;margin-left:-2.5px;border-radius:50%;background:currentColor}
-html.d25-phone .p25-fp-sh[data-mode="smart"]::before{content:"";position:absolute;top:8px;right:8px;width:6px;height:6px;border-radius:50%;background:var(--v-accent)}
+/* smart shuffle: a sparkle (✦) of its own, not the same dot as on (web/v25/buttons.css) */
 /* (the look of every play button — shape, colour, tilt, offset shadow — is one rule in buttons.css) */
 html.d25-phone .p25-fp-play{width:76px;height:76px;flex:none;-webkit-tap-highlight-color:transparent}
 html.d25-phone .p25-fp-play .v-ic{width:34px;height:34px}
@@ -325,3 +336,9 @@ html.d25-phone .p25-mini-prog[data-style="wave"] > .p25-mini-cv,html.d25-phone .
 html.d25-phone .p25-lyrwin::-webkit-scrollbar{display:none}
 html.d25-phone .p25-artcard{content-visibility:auto;contain-intrinsic-size:auto 440px}
 html.d25-phone .p25-lyrcard .p25-lyrin p{contain:layout style}
+
+/* «Estilo» (lyrics styles, plugins/lyricstyles.js) in the lyrics card's foot */
+html.d25-phone .p25-lyrfoot .lys-open{display:inline-flex;align-items:center;gap:6px}
+html.d25-phone .p25-lyrfoot .lys-open svg{flex:none}
+html.d25-phone .p25-lyrfoot:has(.lys-open){gap:8px;padding-left:14px;padding-right:14px}
+html.d25-phone .p25-lyrfoot:has(.lys-open) .v-link{font-size:11px;letter-spacing:.6px;white-space:nowrap}

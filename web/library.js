@@ -45,7 +45,9 @@ const Playlists = (() => {
     const m = memGet();
     let changed = false;
     for (const t of list) {
-      if (!t || !t.id || t.tmp || String(t.id).startsWith('yt-')) continue;
+      // (YouTube ones too: one downloaded on the other device leaves the YouTube library, and
+      // without its name here the sync couldn't place it and took it out of the playlists)
+      if (!t || !t.id || t.tmp) continue;
       const f = fpOf(t);
       if (!f || f === '|') continue;
       const v = [f, t.title || '', t.artist || ''];
@@ -92,7 +94,9 @@ const Playlists = (() => {
     async load() {
       try {
         const d = await (await fetch('/api/playlists', { cache: 'no-store' })).json();
-        data = { liked: Array.isArray(d.liked) ? d.liked : [], lists: Array.isArray(d.lists) ? d.lists : [] };
+        const uniq = a => [...new Set(Array.isArray(a) ? a : [])];
+        // (a song twice in a list: once — see removeTrack)
+        data = { liked: uniq(d.liked), lists: Array.isArray(d.lists) ? d.lists.map(l => ({ ...l, tracks: uniq(l.tracks) })) : [] };
         shadow = JSON.stringify(data);
       } catch {}
       emit();
@@ -108,7 +112,8 @@ const Playlists = (() => {
     raw: () => JSON.parse(JSON.stringify(data)),
     // the whole thing at once (sync with the PC)
     replace(d) {
-      const nd = { liked: Array.isArray(d.liked) ? d.liked : [], lists: Array.isArray(d.lists) ? d.lists : [] };
+      const uniq = a => [...new Set(Array.isArray(a) ? a : [])];
+      const nd = { liked: uniq(d.liked), lists: Array.isArray(d.lists) ? d.lists.map(l => ({ ...l, tracks: uniq(l.tracks) })) : [] };
       if (JSON.stringify(nd) === JSON.stringify(data)) return;
       data = nd;
       shadow = JSON.stringify(data); // (the sync's doing, or a repair: not the person's)
@@ -165,8 +170,12 @@ const Playlists = (() => {
     removeTrack(id, trackId) {
       const l = id === 'liked' ? { tracks: data.liked } : find(id);
       if (!l) return;
-      const i = l.tracks.indexOf(trackId);
-      if (i >= 0) { l.tracks.splice(i, 1); save(); }
+      // (every time it's there: a song saved twice in a playlist — after a sync, a download that
+      // swapped it… — showed once, and taking it out left the other: it stayed, and a tap on it
+      // played another song, the positions being off by one)
+      const n = l.tracks.length;
+      const keep = l.tracks.filter(x => x !== trackId);
+      if (keep.length !== n) { l.tracks.splice(0, n, ...keep); save(); }
     },
   };
 })();
@@ -647,7 +656,8 @@ const Library = (() => {
     const artists = new Set(g.tracks.map(t => t.artist));
     return `${artists.size > 1 ? 'Varios artistas' : esc(g.tracks[0].artist)} · ${count(g.tracks.length)}`;
   }
-  const groupTracks = (kind, key) => tracks().filter(t => groupKey(kind, t) === key);
+  // in the order they play (ZT.groupOrder: track number for an album)
+  const groupTracks = (kind, key) => { const l = tracks().filter(t => groupKey(kind, t) === key); return window.ZT?.groupOrder ? l.sort((a, b) => ZT.groupOrder(kind, a, b)) : l; };
 
   function renderGroup(v) {
     const gt = groupTracks(v.kind, v.key);
@@ -1356,7 +1366,7 @@ const Library = (() => {
         run: () => { convertTracks(local, f); done(); },
       })) });
     }
-    items.push({ icon: I.hide, label: n === 1 ? 'Eliminar de MixUp' : `Eliminar ${n} de MixUp`, hint: 'el archivo se queda', run: () => { ZT.removeTracks(ids); done(); } });
+    items.push({ icon: I.hide, label: n === 1 ? 'Quitar de MixUp' : `Quitar ${n} de MixUp`, hint: 'el archivo se queda', run: () => { ZT.removeTracks(ids); done(); } });
     if (!ZT.android) items.push({ icon: I.trash, label: n === 1 ? 'Borrar del disco…' : `Borrar ${n} del disco…`, danger: true, run: async () => { await ZT.deleteTracks(ids); done(); } });
     return items;
   }
@@ -1389,13 +1399,24 @@ const Library = (() => {
   }
 
   // (from: where the songs were queued from, so while they play that playlist is the one «sonando»)
+  // (when `from` is what plays now, the first option is Pausa / Reanudar)
+  const fromIsNow = from => { const c = from && ZT.cur() && ZT.playingFrom?.(); return !!c && (from.type === 'list' ? c.type === 'list' && c.id === from.id : c.type === from.type && c.key === from.key); };
   const queueItems = (ids, playNow, from = null) => [
-    { icon: I.play, label: 'Reproducir', run: playNow },
+    fromIsNow(from) ? { icon: ZT.isPlaying() ? I.pause : I.play, label: ZT.isPlaying() ? 'Pausa' : 'Reanudar', run: () => ZT.togglePlay() } : { icon: I.play, label: 'Reproducir', run: playNow },
     { icon: I.shuffle, label: 'Aleatorio', run: () => { if (!ZT.modes().shuffle) ZT.toggleShuffle(); playNow(); } },
     { icon: I.next, label: 'Reproducir a continuación', run: () => { ids.slice().reverse().forEach(id => ZT.enqueue(id, true, from)); ZT.toast(`${count(ids.length)} al principio de la cola`); } },
     { icon: I.queueEnd, label: 'Añadir al final de la cola', run: () => { ids.forEach(id => ZT.enqueue(id, false, from)); ZT.toast(`${count(ids.length)} al final de la cola`); } },
   ];
   // album / artist cards
+  function groupRemove(gt, name) {
+    const ids = gt.map(t => t.id), files = ids.filter(id => !/^(yt|sc)-/.test(id));
+    return [{ sep: true },
+      { icon: files.length ? I.hide : I.trash, label: 'Quitar de MixUp', hint: files.length ? 'los archivos se quedan' : '', run: async () => {
+        if (!await Sheet.confirm(`¿Quitar «${name}» de MixUp?`, files.length ? 'Los archivos no se borran: puedes volver a traerlas desde Ajustes.' : 'Sale de tu música, de tus playlists y de Me gusta.', 'Quitar')) return;
+        await ZT.forgetTracks(ids);
+      } },
+      files.length && !ZT.android ? { icon: I.trash, label: 'Borrar del disco…', danger: true, run: () => ZT.deleteTracks(files) } : null];
+  }
   function groupMenu(kind, key, ev) {
     const gt = groupTracks(kind, key);
     if (!gt.length) return;
@@ -1406,7 +1427,10 @@ const Library = (() => {
       songActions(ids, { type: 'songs' }).find(o => o.sub),
       { icon: kind === 'album' ? I.album : I.person, label: kind === 'album' ? 'Abrir el álbum' : 'Abrir el artista', run: () => openContext(c) },
       // its internet songs, all down at once (to listen without a connection)
-      gt.some(t => t.yt) ? { icon: I.download, label: 'Descargar todo', run: () => YouTube.downloadAll('g:' + kind + ':' + key) } : null].filter(Boolean);
+      kind === 'album' && new Set(gt.map(t => t.artist)).size === 1 ? { icon: I.person, label: 'Ir al artista', run: () => openContext({ type: 'artist', key: groupKey('artist', gt[0]) }) } : null,
+      gt.some(t => t.yt) ? { icon: I.download, label: 'Descargar todo', run: () => YouTube.downloadAll('g:' + kind + ':' + key) } : null,
+      // out of MixUp / off the disk, the whole album or artist (the same as for one song)
+      ...groupRemove(gt, name)].filter(Boolean);
     if (desk()) CtxMenu.open(ev, items);
     else Sheet.open({ title: name, sub: count(ids.length), options: sheetOptions(items.filter(o => !o.sep)) });
   }
@@ -1488,9 +1512,11 @@ const Library = (() => {
   function listMenu(id) {
     const l = Playlists.get(id);
     if (!l) return;
+    const now = fromIsNow({ type: 'list', id });
     Sheet.open({
       title: l.name, sub: count(l.tracks.length),
       options: [
+        ...(l.tracks.length ? [now ? { icon: ZT.isPlaying() ? I.pause : I.play, label: ZT.isPlaying() ? 'Pausa' : 'Reanudar', run: () => ZT.togglePlay() } : { icon: I.play, label: 'Reproducir', run: () => ZT.playContext({ type: 'list', id }, null) }] : []),
         { icon: I.edit, label: 'Cambiar nombre', run: async () => { const n = await Sheet.ask('Cambiar nombre', l.name, 'Guardar'); if (n) Playlists.rename(id, n); } },
         ...(ZT.android ? [] : [{ icon: I.image, label: 'Cambiar portada…', run: () => pickCover(id) }]),
         ...(l.cover && !ZT.android ? [{ icon: I.hide, label: 'Quitar la portada', run: () => removeCover(id) }] : []),

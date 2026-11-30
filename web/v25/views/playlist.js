@@ -26,7 +26,7 @@
         const art = LV.cover(p, 'lv-big', 'list');
         el.innerHTML = `<div class="lv-detail">${LV.hero({ kind: t('Playlist'), title: name, meta,
             art: canEdit && Mix.pl.canCover() ? `<button type="button" class="lv-h-artbtn" data-act="cover" title="${esc(t('Cambiar portada…'))}" aria-label="${esc(t('Cambiar portada…'))}">${art}<i>${icon('<path d="M4 20h4L19 9l-4-4L4 16z"/>', 22)}</i></button>` : art,
-            back: p.cover || p.covers[0], actions: LV.playBtns(true, canEdit ? `<button type="button" class="v-ibtn lv-act" data-act="rename" aria-label="${esc(t('Cambiar nombre'))}" title="${esc(t('Cambiar nombre'))}">${icon('<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>', 22)}</button>` : '')
+            back: p.cover || p.covers[0], actions: LV.playBtns(true, LV.dlAll(id, name, { tracks: p.tracks }) + (canEdit ? `<button type="button" class="v-ibtn lv-act" data-act="rename" aria-label="${esc(t('Cambiar nombre'))}" title="${esc(t('Cambiar nombre'))}">${icon('<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>', 22)}</button>` : ''))
               + (p.count > 8 ? `<label class="lv-filter lv-h-filter">${icon('search', 16)}<input type="search" placeholder="${esc(t('Buscar en la playlist'))}" aria-label="${esc(t('Buscar en la playlist'))}" value="${esc(filter)}"></label>` : '') })}
           <div class="lv-tracks" data-lv-pl="${esc(id)}"></div></div>`;
         const inp = el.querySelector('.lv-h-filter input');

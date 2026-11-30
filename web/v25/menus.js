@@ -146,12 +146,19 @@
 
   /* ---------------- add to a playlist ---------------- */
   const ids = list => [].concat(list).map(x => typeof x === 'string' ? x : x && x.id).filter(Boolean);
+  // list: tracks / ids, or an async function giving the ids once they exist
+  // (a search result from YouTube / Spotify / SoundCloud is saved first: sources.js)
   function addItems(list) {
-    const one = ids(list).length === 1 ? ids(list)[0] : null;
-    const add = (p) => { const k = Mix.pl.add(p.id, ids(list)); Mix.toast(k ? `${t('Añadida a')} «${p.liked ? t('Me gusta') : p.name}»` : `${t('Ya estaba en')} «${p.liked ? t('Me gusta') : p.name}»`); Mix.haptic('select'); };
+    const lazy = typeof list === 'function';
+    const get = async () => lazy ? ids(await list() || []) : ids(list);
+    const one = !lazy && ids(list).length === 1 ? ids(list)[0] : null;
+    const add = async (p) => {
+      const l = await get(); if (!l.length) { Mix.toast(t('No se ha podido añadir')); return; }
+      const k = Mix.pl.add(p.id, l); Mix.toast(k ? `${t('Añadida a')} «${p.liked ? t('Me gusta') : p.name}»` : `${t('Ya estaba en')} «${p.liked ? t('Me gusta') : p.name}»`); Mix.haptic('select');
+    };
     const pls = Mix.playlists().filter(p => !p.liked);
     return [
-      { icon: 'plus', label: 'Nueva playlist…', run: () => newPlaylist(ids(list)) },
+      { icon: 'plus', label: 'Nueva playlist…', run: async () => { const l = lazy ? await get() : ids(list); if (lazy && !l.length) { Mix.toast(t('No se ha podido añadir')); return; } newPlaylist(l); } },
       { icon: 'heart', label: 'Me gusta', hint: one && Mix.isLiked(one) ? 'ya está' : '', run: () => add({ id: 'liked', liked: true }) },
       pls.length ? { sep: true } : null,
       ...pls.map(p => ({ icon: 'list', label: p.name, hint: one && p.tracks.some(x => x.id === one) ? 'ya está' : '', run: () => add(p) })),
@@ -189,7 +196,7 @@
     const isYT = String(tr.id).startsWith('yt-') || !!tr.yt;
     const isSC = String(tr.id).startsWith('sc-'); // SoundCloud (soundcloud.js): not a file either
     const items = [
-      tr.tmp ? { icon: 'plus', label: 'Guardar en tu música', run: () => (isSC ? Mix.sc.keep(tr.id) : Mix.yt.save({ v: tr.yt, title: tr.title, artist: tr.artist, album: tr.album, dur: tr.duration })).then(() => Mix.toast(t('Guardada en tu música'))) } : null,
+      tr.tmp ? { icon: 'plus', label: 'Guardar en tu música', run: () => (isSC ? Mix.sc.keep(tr.id) : Mix.yt.save({ v: tr.yt, title: tr.title, artist: tr.artist, album: tr.album, dur: tr.duration })).then(() => Mix.toast(t('Guardada en tu música'), 2400, { label: t('Ver'), run: () => Mix.showSaved({ ids: [tr.id] }) })) } : null,
       !isCur ? { icon: 'play', label: 'Reproducir', run: () => o.play ? o.play(tr) : Mix.playTrack(tr) } : null,
       !isCur ? { icon: 'next', label: 'Reproducir a continuación', run: () => { Mix.playNext(tr); Mix.toast(t('La siguiente de la cola')); } } : null,
       { icon: 'queueEnd', label: 'Añadir a la cola', run: () => { Mix.enqueue(tr); Mix.toast(t('Al final de la cola')); } },
@@ -208,7 +215,7 @@
       !isYT && !isSC ? { icon: 'image', label: 'Buscar portada…', run: () => Mix.pickCover(tr) } : null,
       isSC && tr.scUrl ? { icon: 'share', label: 'Abrir en SoundCloud', run: () => { if (Mix.android) location.href = tr.scUrl; else window.open(tr.scUrl, '_blank', 'noopener'); } } : null,
       !isYT && !isSC && tr.artist && tr.artist !== 'Artista desconocido' ? { icon: 'edit', label: 'Intercambiar título y artista', run: () => Mix.swapNames(tr) } : null,
-      isYT && !tr.tmp ? { icon: 'download', label: 'Descargar (sin internet)', run: () => { Mix.download(tr); Mix.toast(t('Descargando…')); } } : null,
+      isYT ? { icon: 'download', label: 'Descargar (sin internet)', run: () => { Mix.download(tr); Mix.toast(t('Descargando…')); } } : null,
       { sep: true },
       isYT || isSC
         ? (!tr.tmp ? { icon: 'trash', label: 'Quitar de MixUp', danger: true, run: async () => { if (await confirm({ title: `${t('¿Quitar')} «${tr.title}»?`, text: 'Sale de tu música, de tus playlists y de Me gusta.', ok: 'Quitar', danger: true })) Mix.deleteTracks([tr]); } } : null)
@@ -221,34 +228,54 @@
   }
 
   /* ---------------- albums / artists / playlists ---------------- */
-  function queueItems(list, play, name) {
+  // grp = ['album' | 'artist' | 'playlist', key]: when that is what plays, the first option is Pausa / Reanudar
+  function queueItems(list, play, name, grp) {
+    const now = grp && window.Live25?.is(grp[0], grp[1]);
     return [
-      { icon: 'play', label: 'Reproducir', run: play },
+      now ? { icon: Mix.playing() ? 'pause' : 'play', label: Mix.playing() ? 'Pausa' : 'Reanudar', run: () => Mix.toggle() }
+        : { icon: 'play', label: 'Reproducir', run: play },
       { icon: 'shuffle', label: 'Aleatorio', run: () => { Mix.shuffle('on'); play(); } },
       { icon: 'next', label: 'Reproducir a continuación', run: () => { Mix.playNext(list); Mix.toast(`${LV.songs(list.length)} ${t('a continuación')}`); } },
       { icon: 'queueEnd', label: 'Añadir a la cola', run: () => { Mix.enqueue(list); Mix.toast(`${LV.songs(list.length)} ${t('al final de la cola')}`); } },
       { icon: 'addList', label: 'Añadir a una playlist', sub: () => addItems(list) },
     ];
   }
+  // «Descargar todo»: the internet songs of an album, artist or playlist, to listen without a connection
+  const downloadAll = (list, key) => list.some(x => x.yt && !x.tmp) && typeof YouTube !== 'undefined' && YouTube.downloadAll
+    ? { icon: 'download', label: 'Descargar todo', run: () => YouTube.downloadAll(key) } : null;
+  // out of MixUp / off the disk, a whole album or artist at once (the same as one song, for all of them)
+  function groupRemove(list, name, after) {
+    const files = list.filter(x => !String(x.id).startsWith('yt-') && !String(x.id).startsWith('sc-') && !x.yt);
+    return [{ sep: true },
+      { icon: files.length ? 'hide' : 'trash', label: 'Quitar de MixUp', danger: !files.length, hint: files.length ? 'los archivos se quedan' : '', run: async () => {
+        if (!await confirm({ title: `${t('¿Quitar')} «${name}» ${t('de MixUp')}?`, text: files.length ? 'Los archivos no se borran: puedes volver a traerlas desde Ajustes.' : 'Sale de tu música, de tus playlists y de Me gusta.', ok: 'Quitar', danger: !files.length })) return;
+        await Mix.forgetTracks(list); after && after();
+      } },
+      files.length && !Mix.android ? { icon: 'trash', label: 'Borrar del disco…', danger: true, run: () => Mix.deleteTracks(files) } : null,
+    ];
+  }
   function groupMenu(kind, key, anchor) {
     const g = kind === 'album' ? Mix.album(key) : Mix.artist(key); if (!g) return;
     const play = () => (kind === 'album' ? Mix.playAlbum(key) : Mix.playArtist(key));
-    return popMenu([...queueItems(g.tracks, play), { sep: true },
+    return popMenu([...queueItems(g.tracks, play, null, [kind, key]), { sep: true },
       { icon: kind, label: kind === 'album' ? 'Abrir el álbum' : 'Abrir el artista', run: () => V25.go(kind, { key }) },
       kind === 'album' && g.artist && g.artist !== 'Varios artistas' ? { icon: 'artist', label: 'Ir al artista', run: () => V25.go('artist', { key: String(g.tracks[0].artist || '').trim().toLowerCase() }) } : null,
+      downloadAll(g.tracks, 'g:' + kind + ':' + key),
+      ...groupRemove(g.tracks, g.name, () => { const c = V25.current(); if (c?.id === kind && c.params?.key === key) V25.back(); }),
     ], anchor, { head: { art: LV.cover(g, kind === 'artist' ? 'round' : '', kind), title: g.name, sub: kind === 'album' ? g.artist : LV.songs(g.count) } });
   }
   function playlistItems(id, o = {}) {
     const p = Mix.playlist(id); if (!p) return [];
     const play = () => Mix.playPlaylist(id);
     return [
-      ...(p.count ? queueItems(p.tracks, play) : []),
+      ...(p.count ? queueItems(p.tracks, play, null, ['playlist', id]) : []),
       { sep: true },
       o.open !== false ? { icon: 'list', label: 'Abrir', run: () => V25.go('playlist', { id }) } : null,
       ...(p.liked ? [{ icon: 'hide', label: 'Ocultar Me gusta', hint: 'en Ajustes vuelve', run: () => { Mix.settings.set({ showLiked: false }); Mix.toast(t('Me gusta oculta · el corazón sigue funcionando')); if (V25.current()?.id === 'playlist') V25.back(); } }] : [
         { icon: 'edit', label: 'Cambiar nombre', run: async () => { const n = await prompt({ title: 'Cambiar nombre', value: p.name }); if (n && n !== p.name) Mix.pl.rename(id, n); } },
         Mix.pl.canCover() ? { icon: 'image', label: 'Cambiar portada…', run: async () => { if (await Mix.pl.setCover(id)) Mix.toast(t('Portada cambiada')); } } : null,
         Mix.pl.canCover() && Mix.pl.hasCover(id) ? { icon: 'hide', label: 'Quitar la portada', run: () => Mix.pl.removeCover(id) } : null,
+        downloadAll(p.tracks, id),
         { sep: true },
         { icon: 'trash', label: 'Eliminar playlist', danger: true, run: async () => {
           if (!await confirm({ title: `${t('¿Eliminar')} «${p.name}»?`, text: 'Las canciones no se borran, solo la lista.', ok: 'Eliminar', danger: true })) return;
@@ -270,6 +297,7 @@
       { icon: 'next', label: 'Reproducir a continuación', run: async () => { await Mix.yt.enqueue(r, true); Mix.toast(t('La siguiente de la cola')); } },
       { icon: 'queueEnd', label: 'Añadir a la cola', run: async () => { await Mix.yt.enqueue(r); Mix.toast(t('Al final de la cola')); } },
       { icon: 'plus', label: 'Guardar en tu música', run: async () => { await Mix.yt.save(r); Mix.toast(t('Guardada en tu música')); o.onSave?.(); } },
+      { icon: 'addList', label: 'Añadir a una playlist', sub: () => addItems(async () => { if (!Mix.tracks().some(x => x.yt === r.v && !x.tmp)) { await Mix.yt.save(r); o.onSave?.(); } return ['yt-' + r.v]; }) },
       { sep: true },
       { icon: 'yt', label: 'Abrir en YouTube', run: () => { const u = 'https://www.youtube.com/watch?v=' + r.v; if (Mix.android) location.href = u; else window.open(u, '_blank', 'noopener'); } },
       { icon: 'copy', label: 'Copiar enlace de YouTube', run: () => navigator.clipboard?.writeText('https://www.youtube.com/watch?v=' + r.v).then(() => Mix.toast(t('Enlace copiado')), () => {}) },
@@ -321,12 +349,16 @@
     if (m && !m.closest('[data-own-menu]') && byId(m.dataset.more)) { e.stopPropagation(); e.preventDefault(); songMenu(m.dataset.more, isPC() ? m : m, ctxOf(m)); }
   }, true);
 
-  Object.assign(V25, { songMenu, groupMenu, playlistMenu, playlistItems, addToPlaylist, ytMenu, popMenu, confirm, prompt, newPlaylist });
+  Object.assign(V25, { songMenu, groupMenu, playlistMenu, playlistItems, addToPlaylist, addItems, ytMenu, popMenu, confirm, prompt, newPlaylist });
 
   I18N.add({
+    'los archivos se quedan': ['the files stay', 'els fitxers es queden'],
+    'Los archivos no se borran: puedes volver a traerlas desde Ajustes.': ['The files aren\'t deleted: you can bring them back from Settings.', 'Els fitxers no s\'esborren: pots recuperar-les des d\'Ajustos.'],
+    'Descargar todo': ['Download all', 'Baixa-ho tot'],
     'Reproducir a continuación': ['Play next', 'Reprodueix a continuació'],
     'Añadir a la cola': ['Add to queue', 'Afegeix a la cua'],
     'Añadir a una playlist': ['Add to a playlist', 'Afegeix a una llista'],
+    'No se ha podido añadir': ['Couldn\'t add it', 'No s\'ha pogut afegir'],
     'Nueva playlist…': ['New playlist…', 'Llista nova…'],
     'Nueva playlist': ['New playlist', 'Llista nova'],
     'Nombre de la playlist': ['Playlist name', 'Nom de la llista'],

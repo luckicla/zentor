@@ -38,7 +38,9 @@
     const cx = cv.getContext('2d');
     let drag = false, hover = -1;
     const style = () => (typeof o.style === 'function' ? o.style() : Mix.settings.get().wave) || 'wave';
-    const prog = () => { const d = Mix.duration(); return d ? Math.min(1, Mix.position() / d) : 0; };
+    // (while you drag it, the bar shows where you are: the song jumps there once, when you let go)
+    let dragX = -1;
+    const prog = () => { if (drag && dragX >= 0) return dragX; const d = Mix.duration(); return d ? Math.min(1, Mix.position() / d) : 0; };
     const rr = (x, y, w, h, r) => { cx.beginPath(); if (r && cx.roundRect) cx.roundRect(x, y, w, h, r); else cx.rect(x, y, w, h); cx.fill(); };
     function draw() {
       if (!cv.isConnected || document.hidden) return;
@@ -78,10 +80,20 @@
     }
     const at = e => { const r = cv.getBoundingClientRect(); return Math.min(1, Math.max(0, (e.clientX - r.left) / (r.width || 1))); };
     const seekTo = x => { const d = Mix.duration() || Mix.track()?.duration || 0; if (d) Mix.seek(x * d); };
-    cv.addEventListener('pointerdown', e => { if (e.button !== 0) return; drag = true; cv.setPointerCapture(e.pointerId); seekTo(at(e)); });
-    cv.addEventListener('pointermove', e => { if (drag) seekTo(at(e)); else { hover = at(e); if (style() === 'wave') draw(); } cv.title = Mix.fmtTime(at(e) * Mix.duration()); });
-    cv.addEventListener('pointerleave', () => { hover = -1; if (style() === 'wave') draw(); });
-    const up = () => { drag = false; };
+    // Dragging: before, every move of the mouse made the song jump (dozens a second): with a YouTube
+    // song each jump loaded again, and the mark went back and forth between the mouse and the song.
+    // Now the mark and the time follow the mouse, and the song jumps once, where you let go.
+    const scrub = x => { dragX = x; draw(); o.onScrub?.(x); };
+    cv.addEventListener('pointerdown', e => { if (e.button !== 0) return; drag = true; cv.setPointerCapture(e.pointerId); scrub(at(e)); });
+    cv.addEventListener('pointermove', e => { if (drag) scrub(at(e)); else { hover = at(e); if (style() === 'wave') draw(); } cv.title = Mix.fmtTime(at(e) * Mix.duration()); });
+    cv.addEventListener('pointerleave', () => { hover = -1; if (style() === 'wave' && !drag) draw(); });
+    const up = e => {
+      if (!drag) return;
+      const x = e && e.type === 'pointerup' ? at(e) : dragX;
+      drag = false; dragX = -1;
+      if (e && e.type === 'pointercancel') { draw(); return; }
+      seekTo(x); draw(); o.onScrub?.(-1);
+    };
     cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
     cv.addEventListener('keydown', e => {
       if ((e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') || e.ctrlKey || e.metaKey) return;
@@ -129,11 +141,11 @@
             <button type="button" class="v-legacy ibtn pc-new" data-act="full" aria-label="Pantalla «Sonando»" title="Pantalla «Sonando» (F)">${ic('expand', 17)}</button>
           </div>
           <div class="vol pc-volrow"><button type="button" data-act="mute" aria-label="Silenciar" title="Silenciar (M)">${iconOf('btnMute')}</button>
-            <input type="range" min="0" max="1" step="0.01" aria-label="Volumen"><output>80%</output></div>
+            <input type="range" min="0" max="1" step="0.001" aria-label="Volumen"><output>80%</output></div>
         </div>
       </div>`;
       const $ = s => el.querySelector(s);
-      const wave = PC25.wave($('.pc-wavebox'));
+      const wave = PC25.wave($('.pc-wavebox'), { onScrub: x => { if (x >= 0) $('.cur').textContent = Mix.fmtTime(x * (Mix.duration() || 0)); else time(); } });
       const vol = $('.pc-volrow input'), volOut = $('.pc-volrow output');
 
       /* ---- Legacy's buttons: mirrored ---- */
@@ -145,6 +157,7 @@
           for (const a of ['title', 'aria-label']) { const v = src.getAttribute(a); if (v != null) mine.setAttribute(a, v); }
           if (opts.state !== false) {
             mine.classList.toggle('on', src.classList.contains('on'));
+            mine.classList.toggle('smart', src.classList.contains('smart')); // (smart shuffle: its own mark)
             const ap = src.getAttribute('aria-pressed'); if (ap != null) mine.setAttribute('aria-pressed', ap);
           }
           // (Legacy hides some on its own: lyrics with none, devices…)
@@ -177,12 +190,16 @@
       setObs?.observe(document.getElementById('settings'), { attributes: true, attributeFilter: ['class'] });
       mirrors.push(() => setObs?.disconnect());
 
+      // The slider is a curve (volume = position²): the low end gets most of its length — before,
+      // with ~110 px for 0–100 %, under a few % each pixel was 1–2 % and it went from 2 % to 0.
       // (Legacy's volume slider paints its fill from --p, like app.js's paintVol)
+      const v2p = v => Math.sqrt(Math.max(0, v)), p2v = p => Math.round(p * p * 1000) / 1000;
+      const pct = v => (v > 0 && v < 0.1 ? Math.round(v * 1000) / 10 : Math.round(v * 100)) + '%';
       function paintVol(x, muted) {
-        vol.style.setProperty('--p', Math.round(x * 100) + '%');
+        vol.style.setProperty('--p', (v2p(x) * 100).toFixed(1) + '%');
         vol.classList.toggle('is-muted', !!muted || !x);
-        vol.setAttribute('aria-valuetext', Math.round(x * 100) + '%');
-        volOut.textContent = Math.round(x * 100) + '%';
+        vol.setAttribute('aria-valuetext', pct(x));
+        volOut.textContent = pct(x);
       }
       function paint() {
         const s = Mix.state(), t = s.track;
@@ -200,8 +217,8 @@
         like.classList.toggle('on', s.liked); like.setAttribute('aria-pressed', s.liked);
         like.hidden = $('[data-act="menu"]').hidden = !t;
         const v = s.muted ? 0 : s.volume;
-        if (document.activeElement !== vol) vol.value = v;
-        paintVol(+vol.value, s.muted);
+        if (document.activeElement !== vol) vol.value = v2p(v);
+        paintVol(v, s.muted);
         wave.refresh();
         tools();
       }
@@ -215,6 +232,7 @@
       }
       function time() {
         const p = Mix.position(), d = Mix.duration();
+        if (wave.dragging()) return; // (dragging: the time is the one under the mouse)
         $('.cur').textContent = Mix.fmtTime(p);
         // Legacy shows what's left; a click shows the total
         $('.left').textContent = PC25.prefs.remaining === false || !d ? Mix.fmtTime(d) : '-' + Mix.fmtTime(Math.max(0, d - p));
@@ -248,8 +266,24 @@
           default: Mix[k]?.();
         }
       };
-      vol.addEventListener('input', () => { const x = +vol.value; Mix.setVolume(x); if (x > 0 && Mix.state().muted) Mix.mute(false); paintVol(x, false); });
-      $('.pc-volrow').addEventListener('wheel', e => { e.preventDefault(); Mix.setVolume(Mix.volume() + (e.deltaY < 0 ? 0.05 : -0.05)); }, { passive: false });
+      vol.addEventListener('input', () => { const x = p2v(+vol.value); Mix.setVolume(x); if (x > 0 && Mix.state().muted) Mix.mute(false); paintVol(x, false); });
+      // (the wheel: 5 % at a time, 1 % under 10 %)
+      // (fine wheels and touchpads send many small events: they add up to one step per notch — ~100
+      // px —, and each step starts from the last value set here, not from a volume not updated yet)
+      let wAcc = 0, wVol = null, wT = 0;
+      $('.pc-volrow').addEventListener('wheel', e => {
+        e.preventDefault();
+        if (Date.now() - wT > 400) { wVol = Mix.volume(); wAcc = 0; }
+        wT = Date.now();
+        wAcc += e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY;
+        while (Math.abs(wAcc) >= 50) {
+          const up = wAcc < 0; wAcc += up ? 100 : -100; if (Math.abs(wAcc) < 50) wAcc = 0;
+          const st = (up ? wVol >= 0.1 : wVol > 0.1) ? 0.05 : 0.01;
+          wVol = Math.min(1, Math.max(0, Math.round((wVol + (up ? st : -st)) * 100) / 100));
+        }
+        Mix.setVolume(wVol); if (wVol > 0 && Mix.state().muted) Mix.mute(false);
+        vol.value = v2p(wVol); paintVol(wVol, false);
+      }, { passive: false });
 
       offs = [Mix.on('track', paint), Mix.on('state', paint), Mix.on('time', time), Mix.on('plugins', tools), PC25.onPrefs(tools), V25.fullPlayer.onChange(tools),
         Mix.on('settings', () => { wave.refresh(); tools(); paintSet(); }), Mix.on('account', paintSet), () => mirrors.forEach(f => f()), () => wave.destroy()];

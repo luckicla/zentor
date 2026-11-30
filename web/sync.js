@@ -65,7 +65,15 @@ const Sync = (() => {
   }
   // "gone:<fingerprint>": a song deleted for good on one side (travels as is)
   let lastLocal = null; // (the index of this device's music, for the songs it knew by another id)
-  const toFp = (ids, ix) => (ids || []).map(id => String(id).startsWith('gone:') ? String(id) : String(id).startsWith('fp:') ? String(id).slice(3) : (ix.byId.get(id) || (ix === lastLocal && Playlists.known(id)?.fp))).filter(Boolean);
+  // (a song of this device not in the index — a YouTube one still temporary, added to a
+  // playlist a moment ago — keeps its fingerprint: before, it was left out, the merge took
+  // it for removed and it went out of the playlist a while later)
+  let tmpFps = null;
+  const tmpFp = id => {
+    if (!tmpFps) { tmpFps = new Map(); try { for (const t of ZT.allTracks()) if (t.tmp) tmpFps.set(t.id, fp(t)); } catch {} setTimeout(() => { tmpFps = null; }, 0); }
+    return tmpFps.get(id) || null;
+  };
+  const toFp = (ids, ix) => (ids || []).map(id => String(id).startsWith('gone:') ? String(id) : String(id).startsWith('fp:') ? String(id).slice(3) : (ix.byId.get(id) || (ix === lastLocal && (Playlists.known(id)?.fp || tmpFp(id))))).filter(Boolean);
   function findFp(f, ix) {
     const c = ix.byFp.get(f);
     if (c) return c[0];
@@ -137,6 +145,21 @@ const Sync = (() => {
     const pos = new Map(L.lists.map((l, i) => [l.id, i]));
     lists.sort((x, y) => (pos.has(x.id) ? pos.get(x.id) : -1) - (pos.has(y.id) ? pos.get(y.id) : -1));
     return { lists, liked: mergeSet(base.liked, L.liked, R.liked), hidden: mergeSet(base.hidden, L.hidden, R.hidden) };
+  }
+  // What the merge decided, for this device, without losing what the person changed while the
+  // sync was talking to the other side / Drive (seconds): before, the playlists read at the
+  // start were written back at the end, and a song added in between went out again. The
+  // changes made meanwhile are merged on top (base = what was read at the start).
+  function settle(P0, hid0, M, ix) {
+    const now = Playlists.raw(), hidNow = Settings.get().hidden || [];
+    let pl = M, hidden = M.hidden;
+    const moved = !same(now, P0), hmoved = !same(hidNow, hid0);
+    if (moved) {
+      const m2 = merge({ ...toSide(P0, ix), hidden: [] }, { ...toSide(now, ix), hidden: [] }, { liked: M.liked, lists: M.lists, hidden: [] });
+      pl = { ...M, liked: m2.liked, lists: m2.lists };
+    }
+    if (hmoved) hidden = mergeSet(toFp(hid0, ix), toFp(hidNow, ix), M.hidden);
+    return { playlists: { liked: fromFp(pl.liked, ix), lists: pl.lists.map(l => ({ ...l, tracks: fromFp(l.tracks, ix) })) }, hidden: fromFp(hidden, ix), again: moved || hmoved };
   }
   const toSide = (P, ix) => ({
     liked: toFp(P.liked, ix),
@@ -254,6 +277,13 @@ const Sync = (() => {
     if (!silent) ZT.toast('Desconectado del PC');
   }
 
+  // a sync in a moment (one at a time: during one, another right after it)
+  let soonT = 0, pending = false, applyingSync = false;
+  function syncSoon(ms = 2000) {
+    if (!pc) return;
+    clearTimeout(soonT);
+    soonT = setTimeout(() => { if (busy) { pending = true; return; } syncNow(false); }, ms);
+  }
   async function syncNow(manual) {
     if (!linkOn() || !pc || busy) return;
     busy = true; lastErr = ''; setStatus('Sincronizando…');
@@ -266,7 +296,8 @@ const Sync = (() => {
       const lx = lastLocal = index(mine), rx = index([...(remote.tracks || []), ...YouTube.tracks()]);
       const P = Playlists.raw();
       // deleted songs: if one is here again (you put it back), it's no longer "deleted"
-      const hid0 = (Settings.get().hidden || []).filter(id => !String(id).startsWith('gone:') || !lx.byFp.has(String(id).slice(5)));
+      const hid0Raw = Settings.get().hidden || [];
+      const hid0 = hid0Raw.filter(id => !String(id).startsWith('gone:') || !lx.byFp.has(String(id).slice(5)));
       const base0 = get('zt.syncBase', null);
       const L = { ...keepUnknown(P, toSide(P, lx), lx, base0), hidden: toFp(hid0, lx) };
       const R = { ...keepUnknown(remote.playlists || {}, toSide(remote.playlists || {}, rx), rx, base0), hidden: toFp(remote.hidden, rx) };
@@ -298,15 +329,16 @@ const Sync = (() => {
       try { const q = await pcFetch('/lan/journal', { cache: 'no-store' }); if (q.ok) rj = await q.json(); } catch {}
       const withJournal = !!(rj && Array.isArray(rj.events)); // (an older MixUp on the PC: as before)
       let gone = [];
-      if (withJournal) { Journal.absorb(rj.events); gone = Journal.apply(M, Journal.events()).gone; }
+      if (withJournal) { Journal.absorb(rj.events); gone = Journal.apply(M, Journal.events()).gone; Journal.guard?.(M, L, R, Journal.events()); }
       const out = ix => ({ liked: fromFp(M.liked, ix), lists: M.lists.map(l => ({ ...l, tracks: fromFp(l.tracks, ix) })) });
       const r = await pcFetch('/lan/state', { method: 'PUT', body: JSON.stringify({ playlists: out(rx), hidden: fromFp(M.hidden, rx), youtube: YouTube.doc(), ...(look ? { look } : {}), ...(sound ? { sound } : {}), ...(shared ? { settings: shared } : {}) }) });
       if (!r.ok) throw new Error('El PC no aceptó los cambios');
       if (withJournal) await pcFetch('/lan/journal', { method: 'PUT', body: JSON.stringify({ events: Journal.events() }) }).catch(() => {});
-      Playlists.replace(out(lx));
+      const st = settle(P, hid0Raw, M, lx);
+      applyingSync = true; try { Playlists.replace(st.playlists); } finally { applyingSync = false; }
       await syncCovers(P, remote.playlists || {}, M);
-      const hid = fromFp(M.hidden, lx);
-      if (!same(hid, Settings.get().hidden || [])) Journal.silently(() => Settings.set({ hidden: hid }));
+      if (!same(st.hidden, Settings.get().hidden || [])) Journal.silently(() => Settings.set({ hidden: st.hidden }));
+      if (st.again) pending = true; // (what changed meanwhile: to the other side too, right after)
       // deleted for good on one side: deleted on the other too
       if (gone.length) await deleteGone(gone, lx, rx);
       // the other side's new songs: copied here (music on) or, at least, said
@@ -332,7 +364,7 @@ const Sync = (() => {
       lastErr = String(e.message || e).includes('reconoce') ? e.message : `No encuentro ${pc ? pc.name : 'el PC'}. Abre MixUp en el PC y conectaos a la misma WiFi.`;
       setStatus('');
       if (manual) ZT.toast(lastErr, 4500);
-    } finally { busy = false; lastSyncEnd = Date.now(); paintPhone(); }
+    } finally { busy = false; lastSyncEnd = Date.now(); paintPhone(); if (pending) { pending = false; syncSoon(1000); } }
   }
 
   // songs deleted for good on one side (the register says so): the file goes
@@ -522,7 +554,9 @@ const Sync = (() => {
       setStatus(`Copiando música ${++n} de ${total}…`);
       try {
         const r = await pcFetch('/lan/audio/' + t.id, {}, 120000);
+        if (!r.ok) { failed++; continue; } // (a 404 text must never be saved as a song)
         const b = await r.blob();
+        if (!b.size) { failed++; continue; }
         const u = await fetch('/api/upload?name=' + encodeURIComponent(t.file || (t.title + '.mp3')), { method: 'PUT', body: b });
         if (!u.ok) failed++; else remember(t);
       } catch { failed++; }
@@ -531,7 +565,10 @@ const Sync = (() => {
       if (cancelCopy) break;
       setStatus(`Copiando música ${++n} de ${total}…`);
       try {
-        const b = await (await fetch('/audio/' + t.id)).blob();
+        const ra = await fetch('/audio/' + t.id);
+        if (!ra.ok) { failed++; continue; }
+        const b = await ra.blob();
+        if (!b.size) { failed++; continue; }
         const u = await pcFetch('/lan/upload?name=' + encodeURIComponent(t.file || (t.title + '.mp3')), { method: 'PUT', body: b }, 120000);
         if (!u.ok) failed++; else remember(t);
       } catch { failed++; }
@@ -740,7 +777,7 @@ const Sync = (() => {
         if (s.setVer && s.setVer !== Settings.get().setVer) applyShared(s);
         // the phone sent its sound settings
         if (s.soundVer && s.soundVer !== Settings.get().soundVer) applySound(s);
-        await YouTube.init();
+        await YouTube.refresh();
         await window.ztReload?.();
       }
       lanVer = st.ver;
@@ -794,7 +831,9 @@ const Sync = (() => {
       // something changed on the PC (playlists, YouTube songs, settings, music): sync now
       // (not for the changes this phone's own sync just made)
       if (ANDROID && j.stamp != null && j.stamp !== stampSeen) {
-        if (stampSeen !== null && !busy && Date.now() - lastSyncEnd > 15000) syncNow(false);
+        // (right after a sync, or during one: later, not dropped — before, a change on the PC
+        // within 15 s of the last sync waited 3 minutes for the next round)
+        if (stampSeen !== null) syncSoon(Math.max(300, 4000 - (Date.now() - lastSyncEnd)));
         stampSeen = j.stamp;
       }
     }
@@ -1073,8 +1112,7 @@ const Sync = (() => {
       setInterval(() => syncNow(false), 3 * 60000);
       // back to MixUp after a while: sync right away
       document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - lastSyncEnd > 60000) syncNow(false); });
-      let t = 0;
-      Playlists.onChange(() => { if (!busy && pc) { clearTimeout(t); t = setTimeout(() => syncNow(false), 8000); } });
+      Playlists.onChange(() => { if (pc && !applyingSync) syncSoon(2000); });
       setInterval(() => { if ($('syncState') && pc && !busy) paintPhone(); }, 30000);
     } else {
       paintPC();
@@ -1104,6 +1142,6 @@ const Sync = (() => {
     if (JSON.stringify(hs) !== JSON.stringify(pc.hosts) || (dev && pc.dev !== dev)) { pc.hosts = hs; if (dev) pc.dev = dev; put('zt.pc', pc); }
   }
   const pcInfo = () => pc ? { name: pc.name, dev: pc.dev || '', denied: pc.denied || 0, host: pc.host, port: pc.port } : null;
-  const core = { index, localIndex: list => (lastLocal = index(list)), toSide, toFp, fromFp, findFp, keepUnknown, merge, same, pickShared, applyShared, pickLook, applyLook, pickSound, applySound };
+  const core = { index, localIndex: list => (lastLocal = index(list)), settle, toSide, toFp, fromFp, findFp, keepUnknown, merge, same, pickShared, applyShared, pickLook, applyLook, pickSound, applySound };
   return { init, wake, syncNow, merge, fp, nameKey, showDiff, paired, askSync: () => Handoff.askSync(), syncAllNow, core, ho: Handoff.api, linkPC, addHosts, pcInfo, hoOn };
 })();

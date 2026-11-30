@@ -25,7 +25,7 @@
         <div class="p25-set-items">${all.map(id => {
           const it = P25.ITEMS[id], sel = on.includes(id), i = on.indexOf(id);
           const na = it.avail && !it.avail();
-          return `<div class="p25-set-item${sel ? ' sel' : ''}">${icon(it.icon, 22)}<span>${esc(Mix.t(it.label))}${na ? `<small>${esc(Mix.t('Necesita el plugin'))}</small>` : ''}</span>
+          return `<div class="p25-set-item${sel ? ' sel' : ''}" data-id="${id}">${icon(it.icon, 22)}<span>${esc(Mix.t(it.label))}${na ? `<small>${esc(Mix.t('Necesita el plugin'))}</small>` : ''}</span>
             ${sel ? `<button type="button" class="v-ibtn sm" data-mv="${id}" data-d="-1" aria-label="Subir"${i === 0 ? ' disabled' : ''}>${icon(UP, 18)}</button><button type="button" class="v-ibtn sm" data-mv="${id}" data-d="1" aria-label="Bajar"${i === on.length - 1 ? ' disabled' : ''}>${icon(DOWN, 18)}</button>` : ''}
             <button type="button" class="v-switch${sel ? ' on' : ''}" role="switch" aria-checked="${sel}" data-item="${id}" aria-label="${esc(Mix.t(it.label))}"></button></div>`;
         }).join('')}</div>
@@ -63,7 +63,7 @@
       else if (b.hasAttribute('data-reset')) { const patch = {}; for (const k of Object.keys(P25.DEF)) patch[k] = undefined; P25.set(patch); Mix.haptic('success'); }
       else return;
       const sc = el.closest('.v-sheet')?.scrollTop;
-      paint();
+      if (b.dataset.mv && V25.flip) V25.flip(el, '.p25-set-item', 'data-id', paint); else paint();
       if (sc != null) el.closest('.v-sheet').scrollTop = sc;
     });
     el.addEventListener('input', e => {

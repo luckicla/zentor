@@ -34,7 +34,7 @@
         calcTop();
         const albums = Mix.albums().filter(a => a.tracks.some(x => String(x.artist || '').trim().toLowerCase() === key)).sort((a, b) => (Math.max(...b.tracks.map(x => x.year || 0))) - (Math.max(...a.tracks.map(x => x.year || 0))) || LV.cmp(a.name, b.name));
         const meta = `<span>${esc(LV.songs(list.length))}</span>${albums.length ? `<span>${albums.length} ${esc(t(albums.length === 1 ? 'álbum' : 'álbumes'))}</span>` : ''}<span>${esc(LV.total(list))}</span>`;
-        el.innerHTML = `<div class="lv-detail">${LV.hero({ kind: t('Artista'), title: g.name, meta, art: LV.cover({ cover: g.cover }, 'lv-big round', 'artist'), back: g.cover, round: true, actions: LV.playBtns(true) })}
+        el.innerHTML = `<div class="lv-detail">${LV.hero({ kind: t('Artista'), title: g.name, meta, art: LV.cover({ cover: g.cover }, 'lv-big round', 'artist'), back: g.cover, round: true, actions: LV.playBtns(true, LV.dlAll('g:artist:' + key, g.name, { tracks: list })) })}
           <section class="lv-sec"><h3 class="lv-sub-h">${esc(t('Populares'))} <small></small></h3><div class="lv-top"></div></section>
           ${albums.length ? V25.html.shelf(t('Álbumes'), albums.map(a => `<div class="lv-tile" role="button" tabindex="0" data-open="album" data-key="${esc(a.key)}" data-group="album:${esc(a.key)}">${LV.cover(a, '', 'album')}<b>${esc(a.name)}</b><small>${esc([a.tracks.map(x => x.year).filter(Boolean)[0], LV.songs(a.count)].filter(Boolean).join(' · '))}</small></div>`).join(''), { id: 'albums' }) : ''}
           <section class="lv-sec"><h3 class="lv-sub-h">${esc(t('Todas las canciones'))}</h3><div class="lv-tracks"></div></section></div>`;

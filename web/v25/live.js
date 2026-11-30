@@ -45,10 +45,31 @@
     if (el.dataset.ytv) return !!n.yt && el.dataset.ytv === n.yt;
     return false;
   }
+  // is this album / artist / playlist (kind: 'album' | 'artist' | 'playlist') what plays now?
+  function is(kind, key) {
+    const n = now();
+    if (!n.id) return false;
+    if (kind === 'playlist') return n.list !== null && n.list === String(key);
+    if (kind === 'album') return n.album !== null && n.album === norm(key);
+    if (kind === 'artist') return n.artist !== null && n.artist === norm(key);
+    return false;
+  }
+  // the round ▶ of a card that is what plays turns into ‖ (and back); only touched when it changes
+  const PLAYBTN = '.hm-play[data-go="play"], .lv-gplay';
+  function playIcon(el, on, playing) {
+    const b = el.querySelector(PLAYBTN); if (!b) return;
+    const st = on && playing ? 'pause' : 'play';
+    if (b.dataset.st === st) return;
+    b.dataset.st = st;
+    const svg = b.querySelector('svg'), sz = svg ? parseInt(svg.getAttribute('width'), 10) || 20 : 20;
+    b.innerHTML = V25.icon(st, sz);
+    const lbl = Mix.t(st === 'pause' ? 'Pausa' : 'Reproducir');
+    b.setAttribute('aria-label', lbl); if (b.hasAttribute('title')) b.title = lbl;
+  }
   function pass() {
     raf = 0;
     if (!root || !root.isConnected) return;
-    const n = now();
+    const n = now(), playing = !!n.id && Mix.playing();
     document.documentElement.classList.toggle('v-is-playing', !!n.id && Mix.playing());
     // (a list that scrolls adds rows all the time: those alone are looked at, not the whole view again)
     let els;
@@ -62,6 +83,7 @@
       if (el.closest(OWN)) continue;
       const on = live(el, n);
       if (el.classList.contains('v-live') !== on) el.classList.toggle('v-live', on);
+      if (el.dataset.group) playIcon(el, on, playing);
       const title = el.querySelector('b');
       const eq = title && title.firstElementChild && title.firstElementChild.classList.contains('v-eq') ? title.firstElementChild : null;
       if (on && title && !eq) title.insertAdjacentHTML('afterbegin', EQ);
@@ -92,5 +114,5 @@
   }
   V25.onActive(on => { if (on) setTimeout(start, 0); else stop(); });
   if (V25.active()) setTimeout(start, 0);
-  window.Live25 = { refresh: soon, now };
+  window.Live25 = { refresh: soon, now, is };
 })();

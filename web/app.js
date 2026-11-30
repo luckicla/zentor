@@ -12,7 +12,7 @@ const otherDeck = () => decks[0] === audio ? decks[1] : decks[0];
 // the WebView's storage, and also a copy in MixUp's own data, so it's never
 // lost on reopening (the phone can clear that storage, or MixUp come back
 // on another port, which is another storage).
-const STATE_KEYS = ['ctx', 'last', 'time', 'queue', 'repeat', 'shuffle', 'vol', 'resume', 'v25section']; // (v25section: the 2.5's main section, web/v25/shell.js)
+const STATE_KEYS = ['ctx', 'last', 'time', 'queue', 'autoq', 'repeat', 'shuffle', 'vol', 'resume', 'v25section']; // (v25section: the 2.5's main section, web/v25/shell.js)
 const store = (() => {
   const ls = {
     get(k) { try { return localStorage.getItem('zt.' + k); } catch { return null; } },
@@ -155,12 +155,27 @@ function takeQueued() {
 // where each queued song was queued from (a playlist, an album…): while it
 // plays, that's what's «sonando», not the playlist you were in before
 const queueFrom = new Map();
-function enqueue(id, front = true, from = null) {
+// songs the app queued by itself (the rest of a Spotify list from the search, found on
+// YouTube one by one): yours are never touched, but these go out of the queue as soon as you
+// put something else on (before, they stayed first in the queue and took you out of the
+// playlist you had just put on)
+let autoQ = new Set(store.get('autoq', []));
+const saveAutoQ = () => { autoQ = new Set([...autoQ].filter(id => queue.includes(id))); store.set('autoq', [...autoQ]); };
+function dropAutoQueued() {
+  if (!autoQ.size) return;
+  const n = queue.length;
+  queue = queue.filter(id => !autoQ.has(id));
+  autoQ.clear(); store.set('autoq', []);
+  if (queue.length !== n) saveQueue();
+}
+function enqueue(id, front = true, from = null, auto = false) {
   if (!idIndex.has(id)) return false;
   if (from) { queueFrom.delete(id); queueFrom.set(id, from); if (queueFrom.size > 3000) queueFrom.delete(queueFrom.keys().next().value); }
   if (!cur()) { playContext(context, id); return true; }
   queue = queue.filter(x => x !== id);
   front ? queue.unshift(id) : queue.push(id);
+  if (auto) autoQ.add(id); else autoQ.delete(id);
+  saveAutoQ();
   saveQueue();
   return true;
 }
@@ -255,11 +270,20 @@ function contextIdx() {
   if (context.type === 'album' || context.type === 'artist') {
     const idx = [];
     tracks.forEach((t, i) => { if (!t.tmp && groupKey(context.type, t) === context.key) idx.push(i); });
-    if (idx.length) return idx;
+    // in the order the album shows (track number), not the library's: it
+    // started from the 1st in the middle of the list and, at the end of the
+    // list, «música parecida» came in before the album was over
+    if (idx.length) return idx.sort((a, b) => groupOrder(context.type, tracks[a], tracks[b]));
   }
   const all = [];
   tracks.forEach((t, i) => { if (!t.tmp) all.push(i); });
   return inOrder(all);
+}
+// the order of an album (track number, then title) or an artist (album, then that)
+const groupColl = new Intl.Collator('es', { sensitivity: 'base', numeric: true });
+function groupOrder(kind, a, b) {
+  return (kind === 'artist' ? groupColl.compare(a.album || '', b.album || '') : 0)
+    || (a.num || 0) - (b.num || 0) || groupColl.compare(a.title || '', b.title || '');
 }
 function contextName() {
   if (context.type === 'list') { const l = Playlists.get(context.id); if (l) return l.name; }
@@ -298,6 +322,7 @@ function setContext(c) {
 // Start playing a context (library or playlist), from a song or from the top.
 function playContext(c, startId) {
   if (!tracks.length) return;
+  dropAutoQueued(); // (you chose what plays now: what the app had queued by itself goes)
   setContext(c);
   qIdx = null;
   buildOrder(startId);
@@ -1127,8 +1152,10 @@ function djFinish() {
   // its echo goes on ringing in the delay a few seconds: that's why only the element stops
   if (p.old !== audio) { p.old.pause(); if (p.old.getAttribute('src')) { p.old.removeAttribute('src'); p.old.load(); } }
   // the new song whole: every filter off it at once, full quality
+  // (Fx.neutral takes the deck, not its nodes: before, this call did nothing and
+  // a new song whose fader had been left under 1 stayed quiet or silent)
   const n = Fx.nodes(audio);
-  if (n) Fx.neutral(n, 1);
+  if (n && n.fader.gain.value < 0.99) { diag('DJ: la canción nueva acabó la mezcla con el fader en ' + n.fader.gain.value.toFixed(2) + ': se restablece'); Fx.neutral(audio, 1); }
   if (p.mp.sync) djGlide(audio, 32 * p.mp.beatB);
   else audio.playbackRate = 1;
   paintMixing();
@@ -1360,7 +1387,8 @@ const Smart = (() => {
   function choose(c) {
     // every fourth one, a song from YouTube like these (found and downloaded
     // ahead; if it isn't here yet, a song of yours and it goes on the next)
-    if (since >= 3 && web && webOk && idIndex.has(web) && web !== c.id) return tracks[idIndex.get(web)];
+    // (not inside an album or an artist: only their own songs there)
+    if (since >= 3 && web && webOk && idIndex.has(web) && web !== c.id && context.type !== 'album' && context.type !== 'artist') return tracks[idIndex.get(web)];
     const recent = new Set([...backStack.slice(-40), c.id]);
     const cand = order.map(i => tracks[i]).filter(t => t && !t.tmp && !recent.has(t.id));
     if (!cand.length) return null;
@@ -2293,6 +2321,29 @@ setInterval(() => {
   for (const d of stray) if (strayAt.has(d)) { diag((d === YouTube.deck ? 'YouTube' : 'deck') + ' sonando sin ser la actual: parado'); stopDeck(d); }
   strayAt = new Set(stray);
 }, 1500);
+// Safety net against a song that plays «in silence» after a change of song (the
+// player says playing and the time moves, but nothing is heard until the volume
+// is touched): the deck that sounds, with nothing mixing or fading, must be at
+// its full level, with its fader open and the audio engine running. Seen twice
+// in a row (so a change in progress is never fought), it's put right
+let silentAt = 0;
+setInterval(() => {
+  const busy = transitioning || djPrep || starting || audio.paused || audio.isYT || !audio.getAttribute('src') || audio.readyState < 3 || audio.fadeTimer || audio.ended;
+  if (busy) { silentAt = 0; return; }
+  const fx = Fx.live(), n = Fx.nodes(audio), why = [];
+  if ((audio.level ?? 1) < 0.99) why.push('nivel ' + (+audio.level).toFixed(2));
+  else if (audio.volume < Math.max(0.001, baseVol) * 0.9) why.push('volumen ' + audio.volume.toFixed(3));
+  if (n && n.fader.gain.value < 0.9) why.push('fader ' + n.fader.gain.value.toFixed(2));
+  if (fx && fx.state !== 'running' && !djHeld()) why.push('audio ' + fx.state);
+  if (!why.length) { silentAt = 0; return; }
+  if (!silentAt) { silentAt = Date.now(); return; }
+  silentAt = 0;
+  diag('suena sin oírse (' + why.join(', ') + '): se restablece');
+  console.warn('MixUp: canción sonando en silencio (' + why.join(', ') + '): se restablece');
+  setDeckLevel(audio, 1);
+  if (n && n.fader.gain.value < 0.9) Fx.neutral(audio, 1);
+  if (fx && fx.state !== 'running') fx.resume().catch(() => {});
+}, 1000);
 // paused: the exact second, to disk right away (closing MixUp after a pause
 // brings you back to that very second)
 on('pause', () => { if (!djPrep && audio.currentTime > 0) { store.set('time', audio.currentTime); store.flush(); } });
@@ -2567,7 +2618,8 @@ function upload(files) {
     const c = cur();
     await load(c && c.id);
     const n = res.saved.length;
-    toast(n === 1 ? 'Canción añadida' : `${n} canciones añadidas`);
+    const names = new Set(res.saved), ids = tracks.filter(t => names.has(t.file)).map(t => t.id);
+    toast(n === 1 ? 'Canción añadida' : `${n} canciones añadidas`, 2400, n ? { label: 'Ver', run: () => showSaved({ ids }) } : undefined);
     if (!c && tracks.length) play('skip', 0, false);
   };
   xhr.onerror = () => { $('upBar').style.width = '0'; toast('No se pudo copiar'); };
@@ -2606,9 +2658,40 @@ async function uploadToPhone(files) {
 
 let toastT;
 window.toast = toast;
-function toast(msg, ms = 2400) {
-  const t = $('toast'); t.textContent = msg; t.classList.add('on');
-  clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), ms);
+// act: { label, run } → a button in the notice (e.g. «Ver» where it was saved)
+function toast(msg, ms = 2400, act) {
+  const t = $('toast'); t.textContent = msg;
+  t.classList.toggle('act', !!act);
+  if (act) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'toast-act'; b.textContent = act.label || 'Ver';
+    b.onclick = e => { e.stopPropagation(); t.classList.remove('on', 'act'); try { act.run(); } catch {} };
+    t.append(' ', b);
+    ms = Math.max(ms, 5000);
+  }
+  t.classList.add('on');
+  clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on', 'act'), ms);
+}
+// Where something just saved is: its playlist, its album (all of them from
+// one album) or your songs. Opens it in the design in use.
+function showSaved(d = {}) {
+  const ids = (d.ids || []).filter(id => idIndex.has(id));
+  let kind = 'all', key = '';
+  if (d.list && Playlists.get(d.list)) kind = 'list';
+  else {
+    const ks = new Set(ids.map(id => groupKey('album', tracks[idIndex.get(id)])));
+    if (!ids.length && d.album) ks.add(String(d.album).trim().toLowerCase());
+    const k = [...ks][0];
+    if (ks.size === 1 && k && k !== 'youtube' && (ids.length > 1 || (!ids.length && d.album)) && tracks.some(t => !t.tmp && groupKey('album', t) === k)) { kind = 'album'; key = k; }
+  }
+  if (document.documentElement.classList.contains('d25') && typeof V25 !== 'undefined' && V25.go) {
+    if (kind === 'list') V25.go('playlist', { id: d.list });
+    else if (kind === 'album') V25.go('album', { key });
+    else V25.go('library', { tab: 'songs' });
+    return;
+  }
+  try { if (typeof YouTube !== 'undefined') YouTube.close?.(); } catch {}
+  Library.openContext(kind === 'list' ? { type: 'list', id: d.list } : kind === 'album' ? { type: 'album', key } : { type: 'all' });
 }
 
 const MIN_W = 360, MIN_H = 580;
@@ -2991,6 +3074,14 @@ function removeTracks(ids) {
   Settings.set({ hidden: [...new Set([...(Settings.get().hidden || []), ...ids])] });
   if (wasCur && tracks.length) { buildOrder(); play('skip', 0, !audio.paused); }
   toast(ids.length === 1 ? 'Eliminada de MixUp' : `${ids.length} canciones eliminadas de MixUp`);
+}
+// out of MixUp, whatever they are (a whole album or artist): files hidden (they
+// stay on the disk and come back from Ajustes), internet songs out of the list
+async function forgetTracks(ids) {
+  const web = ids.filter(id => /^(yt|sc)-/.test(id)), files = ids.filter(id => !/^(yt|sc)-/.test(id));
+  if (web.length) await deleteTracks(web);
+  if (files.length) removeTracks(files);
+  if (web.length && files.length) toast(`${ids.length} canciones quitadas de MixUp`);
 }
 async function deleteTracks(ids) {
   // YouTube songs aren't files: they just leave the list
@@ -3894,7 +3985,7 @@ window.ZT = {
   modes: () => ({ shuffle, repeat }),
   context: () => context,
   playingFrom,
-  playContext, playNext, enqueue, removeTracks, deleteTracks, toggleShuffle, cycleRepeat,
+  playContext, playNext, enqueue, removeTracks, deleteTracks, toggleShuffle, cycleRepeat, groupOrder, forgetTracks, showSaved,
   addFiles: () => $('file').click(),
   reload: () => load(cur()?.id),
   // settings → "Conectar" (phone <-> PC)
@@ -3910,7 +4001,7 @@ window.ZT = {
   findCover: id => Covers.one(id),
   pickCover: id => Covers.pick(id),
   swapNames: id => Covers.swap(id), // «Intercambiar título y artista»
-  toast: (m, ms) => toast(m, ms),
+  toast: (m, ms, act) => toast(m, ms, act),
   haptic,
   edge,
   // for the quick listen in the YouTube search (it pauses the player meanwhile)
@@ -4193,8 +4284,9 @@ const TitleBar = (() => {
     if (!c || e.touches.length > 1 || e.target.closest('input[type=range]')) return;
     if (scrolledInside(e.target, c)) return;
     card = c; y0 = e.touches[0].clientY; x0 = e.touches[0].clientX; dy = 0; dragging = false;
+    c.addEventListener('touchmove', move, { passive: false }); // (non-passive only on the card, and only during the gesture)
   }, { passive: true });
-  document.addEventListener('touchmove', e => {
+  function move(e) {
     if (!card) return;
     const d = e.touches[0].clientY - y0, dx = Math.abs(e.touches[0].clientX - x0);
     if (!dragging) {
@@ -4206,10 +4298,11 @@ const TitleBar = (() => {
     dy = Math.max(0, d);
     card.style.transform = `translateY(${dy}px)`;
     e.preventDefault();
-  }, { passive: false });
+  }
   const end = () => {
     if (!card) return;
     const c = card; card = null;
+    c.removeEventListener('touchmove', move);
     if (!dragging) return;
     c.style.transition = '';
     if (dy > Math.min(140, c.offsetHeight * 0.25)) {

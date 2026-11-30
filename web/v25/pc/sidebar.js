@@ -16,24 +16,67 @@
   // the playlist on screen (the «playlist» view, or the library's old form)
   const plOpen = c => (c && c.id === 'playlist' ? c.params?.id : c && c.id === 'library' ? c.params?.playlist : null) || null;
   let offs = [];
+  const OTHERS_SVG = '<svg class="v-ic" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="4" width="13" height="10" rx="1.6"/><path d="M6 18h6"/><rect x="15.5" y="8" width="6" height="12" rx="1.4"/></svg>';
+  const NAV = {
+    home: { label: 'Inicio', attrs: 'data-go="home"', icon: () => ic('home') },
+    library: { label: 'Biblioteca', attrs: 'data-go="library"', icon: () => ic('library') },
+    store: { label: 'Plugins', attrs: 'data-go="store"', icon: () => ic('store') },
+    stats: { label: 'Estadísticas', attrs: 'data-act="stats"', icon: () => ic('stats') },
+    others: { label: 'Otros aparatos', attrs: 'data-others hidden', icon: () => OTHERS_SVG },
+    dj: { label: 'Modo DJ', attrs: 'data-act="dj" data-plugin="dj"', icon: () => ic('dj') },
+    add: { label: 'Añadir música' },
+  };
+  const NAV_IDS = Object.keys(NAV);
+  const navItems = () => { const l = PC25.prefs.sideItems; return Array.isArray(l) && l.length ? l.filter(id => NAV[id]) : NAV_IDS.slice(); };
   V25.part('sidebar', {
     mount(el) {
       offs = [];
       el.innerHTML = `<div class="pc-side">
-        <div class="pc-nav">
-          <button type="button" class="pc-nb" data-go="home" title="Inicio">${ic('home')}<span>Inicio</span></button>
-          <button type="button" class="pc-nb" data-go="library" title="Biblioteca">${ic('library')}<span>Biblioteca</span></button>
-          <button type="button" class="pc-nb" data-go="store" title="Plugins">${ic('store')}<span>Plugins</span></button>
-          <button type="button" class="pc-nb" data-act="stats" title="Estadísticas">${ic('stats')}<span>Estadísticas</span></button>
-          <button type="button" class="pc-nb" data-others hidden title="Otros aparatos"><svg class="v-ic" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="4" width="13" height="10" rx="1.6"/><path d="M6 18h6"/><rect x="15.5" y="8" width="6" height="12" rx="1.4"/></svg><span>Otros aparatos</span></button>
-          <button type="button" class="pc-nb" data-act="dj" data-plugin="dj" title="Modo DJ">${ic('dj')}<span>Modo DJ</span></button>
-        </div>
-        <button type="button" class="pc-add" data-act="add" title="Añadir música">${ic('plus', 16)}<span>Añadir música</span></button>
+        <div class="pc-nav"></div>
         <div class="pc-plhead"><h3>Tus playlists</h3><button type="button" class="v-ibtn" data-act="new" aria-label="Nueva playlist" title="Nueva playlist">${ic('plus', 18)}</button></div>
         <div class="pc-pls" role="list"></div>
       </div>
       <div class="pc-resize" data-resize="side" role="separator" aria-orientation="vertical" aria-label="Cambiar el ancho del menú" title="Arrastra para cambiar el ancho · doble clic: tamaño normal"></div>`;
-      const pls = el.querySelector('.pc-pls');
+      const pls = el.querySelector('.pc-pls'), nav = el.querySelector('.pc-nav');
+      // the top of the menu: which buttons and in what order — this computer's (PC25.prefs.sideItems),
+      // «Personalizar el menú» (the pencil on hover, or a right click), like the phone's bar
+      const paintNav = () => {
+        const on = navItems(), all = [...on, ...NAV_IDS.filter(id => !on.includes(id))];
+        nav.innerHTML = all.map(id => {
+          const it = NAV[id], off = !on.includes(id) ? ' pc-nb-off' : '';
+          if (id === 'add') return `<button type="button" class="pc-add${off}" data-act="add" data-nav-id="add" title="${esc(Mix.t(it.label))}">${ic('plus', 16)}<span>${esc(Mix.t(it.label))}</span></button>`;
+          return `<button type="button" class="pc-nb${off}" ${it.attrs} data-nav-id="${id}" title="${esc(Mix.t(it.label))}">${it.icon()}<span>${esc(Mix.t(it.label))}</span></button>`;
+        }).join('') + `<button type="button" class="v-ibtn pc-navedit" data-act="navedit" aria-label="${esc(Mix.t('Personalizar el menú'))}" title="${esc(Mix.t('Personalizar el menú'))}">${ic('edit', 16)}</button>`;
+        // (the «Otros aparatos» button is shown by gdrive-now.js only when it makes sense)
+        try { const b = nav.querySelector('[data-others]'); if (b && typeof OtherDevices !== 'undefined' && OtherDevices.available) b.hidden = !OtherDevices.available(); } catch {}
+        markNav();
+      };
+      function editNav() {
+        V25.sheet({ title: Mix.t('Personalizar el menú'), body: (b) => {
+          const paint = () => {
+            const on = navItems(), all = [...on, ...NAV_IDS.filter(id => !on.includes(id))];
+            b.innerHTML = `<p class="v-hint lv-ed-hint">${esc(Mix.t('Elige qué sale arriba en el menú y en qué orden.'))}</p><div class="lv-ed">${all.map(id => {
+              const i = on.indexOf(id), it = NAV[id];
+              return `<div class="lv-ed-row${i < 0 ? ' off' : ''}" data-id="${id}"><span class="lv-ed-ic">${id === 'add' ? ic('plus', 20) : it.icon()}</span><span class="lv-ed-name">${esc(Mix.t(it.label))}</span>
+                <button type="button" class="v-ibtn" data-up ${i <= 0 ? 'disabled' : ''} aria-label="${esc(Mix.t('Subir'))}">${ic('<path d="M6 15l6-6 6 6"/>', 20)}</button>
+                <button type="button" class="v-ibtn" data-down ${i < 0 || i === on.length - 1 ? 'disabled' : ''} aria-label="${esc(Mix.t('Bajar'))}">${ic('<path d="M6 9l6 6 6-6"/>', 20)}</button>
+                <button type="button" class="v-switch${i >= 0 ? ' on' : ''}" data-tog role="switch" aria-checked="${i >= 0}" aria-label="${esc(Mix.t(it.label))}"></button></div>`;
+            }).join('')}</div><div class="lv-dlg-btns"><button type="button" class="v-btn ghost sm" data-reset>${esc(Mix.t('Restablecer'))}</button></div>`;
+          };
+          b.onclick = e => {
+            if (e.target.closest('[data-reset]')) { PC25.setPrefs({ sideItems: null }); paint(); return; }
+            const r = e.target.closest('[data-id]'); if (!r) return;
+            const id = r.dataset.id, on = navItems().slice(), i = on.indexOf(id);
+            if (e.target.closest('[data-tog]')) { if (i >= 0) { if (on.length > 1) on.splice(i, 1); else return Mix.toast(Mix.t('Deja al menos uno')); } else on.push(id); }
+            else if (e.target.closest('[data-up]') && i > 0) on.splice(i - 1, 0, on.splice(i, 1)[0]);
+            else if (e.target.closest('[data-down]') && i >= 0 && i < on.length - 1) on.splice(i + 1, 0, on.splice(i, 1)[0]);
+            else return;
+            if (!e.target.closest('[data-tog]')) Mix.haptic('select');
+            V25.flip ? V25.flip(b, '.lv-ed-row', 'data-id', () => { PC25.setPrefs({ sideItems: on }); paint(); }) : (PC25.setPrefs({ sideItems: on }), paint());
+          };
+          paint();
+        } });
+      }
 
       const paintPls = () => {
         const list = Mix.playlists(), ctx = Mix.context(), playing = Mix.playing();
@@ -41,7 +84,10 @@
         const h = list.map(p => {
           const live = ctx && ctx.type === 'list' && ctx.id === p.id;
           const sel = plOpen(cur) === p.id;
-          const art = p.cover ? html.art(p.cover, 'list') : p.liked ? `<span class="v-art pc-liked-art">${ic('heart', 20)}</span>` : mosaic(p);
+          const art0 = p.cover ? html.art(p.cover, 'list') : p.liked ? `<span class="v-art pc-liked-art">${ic('heart', 20)}</span>` : mosaic(p);
+          // ▶ over the cover on hover (‖ while it's the one playing): plays it, or pauses / resumes it
+          const pp = live && playing, lbl = Mix.t(pp ? 'Pausa' : live ? 'Reanudar' : 'Reproducir');
+          const art = `<span class="pc-plart">${art0}<button type="button" class="pc-plplay${live ? ' live' : ''}" data-plplay="${esc(p.id)}" aria-label="${esc(lbl)}" title="${esc(lbl)}">${ic(pp ? 'pause' : 'play', 18)}</button></span>`;
           return `<div class="pc-pl${sel ? ' sel' : ''}${live ? ' live' : ''}" role="listitem button" tabindex="0" data-pl="${esc(p.id)}" data-drop-pl="${esc(p.id)}" title="${esc(p.name)}">
             ${art}<span class="pc-pl-tx"><b>${esc(p.name)}</b><small>${p.liked ? Mix.t('Playlist automática') : Mix.t('Playlist')} · ${p.count} ${Mix.t(p.count === 1 ? 'canción' : 'canciones')}</small></span>
             ${live ? `<span class="pc-eq${playing ? ' on' : ''}" aria-label="Sonando"><i></i><i></i><i></i></span>` : ''}</div>`;
@@ -65,6 +111,8 @@
       const paintMode = () => {};
 
       el.onclick = e => {
+        const pb = e.target.closest('[data-plplay]');
+        if (pb) { e.stopPropagation(); const id = pb.dataset.plplay, c = Mix.context(); if (c && c.type === 'list' && c.id === id) Mix.toggle(); else Mix.playPlaylist(id); return; }
         const g = e.target.closest('[data-go]');
         if (g) { PC25.goRoot(g.dataset.go); return; }
         const t = e.target.closest('[data-tab]');
@@ -78,10 +126,13 @@
         else if (k === 'stats') Mix.stats.open();
         else if (k === 'dj') Mix.dj.open();
         else if (k === 'collapse') PC25.setPrefs({ sideMini: !PC25.prefs.sideMini });
+        else if (k === 'navedit') editNav();
       };
       el.onkeydown = e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.pc-pl')) { e.preventDefault(); e.stopPropagation(); e.target.click(); } };
       // right click on a playlist: play, queue, rename, delete
       el.oncontextmenu = e => {
+        // (on the top of the menu: «Personalizar el menú»)
+        if (e.target.closest('.pc-nav')) { e.preventDefault(); e.stopPropagation(); if (V25.popMenu) V25.popMenu([{ icon: 'edit', label: 'Personalizar el menú', run: editNav }], e); else editNav(); return; }
         const p = e.target.closest('[data-pl]'); if (!p) return;
         e.preventDefault(); e.stopPropagation();
         // the 2.5 playlist menu (menus.js), if it's there
@@ -147,6 +198,9 @@
 
       // (the MixUp logo is in the top bar now: topbar.js)
       const all = () => { paintPls(); markNav(); paintMode(); };
+      let navKey = JSON.stringify(navItems());
+      paintNav();
+      offs.push(PC25.onPrefs(() => { const k = JSON.stringify(navItems()); if (k !== navKey) { navKey = k; paintNav(); } }));
       const onResize = () => paintMode();
       addEventListener('resize', onResize);
       offs.push(Mix.on('playlists', all), Mix.on('library', all), Mix.on('track', paintPls), Mix.on('state', paintPls), V25.onNav(markNav), PC25.onPrefs(paintMode), () => removeEventListener('resize', onResize));
@@ -172,5 +226,12 @@
     'Arrastra para cambiar el ancho · doble clic: tamaño normal': ['Drag to resize · double-click: normal size', 'Arrossega per canviar l\'amplada · doble clic: mida normal'],
     'Modo DJ': ['DJ mode', 'Mode DJ'], 'Estadísticas': ['Statistics', 'Estadístiques'],
     'Sonando': ['Playing', 'Sonant'],
+    'Personalizar el menú': ['Customize the menu', 'Personalitzar el menú'],
+    'Elige qué sale arriba en el menú y en qué orden.': ['Choose what shows at the top of the menu and in what order.', 'Tria què surt a dalt del menú i en quin ordre.'],
+    'Deja al menos uno': ['Keep at least one', 'Deixa\'n almenys un'],
+    'Otros aparatos': ['Other devices', 'Altres aparells'], 'Añadir música': ['Add music', 'Afegir música'],
+    'Inicio': ['Home', 'Inici'], 'Biblioteca': ['Library', 'Biblioteca'], 'Plugins': ['Plugins', 'Plugins'],
+    'Subir': ['Move up', 'Puja'], 'Bajar': ['Move down', 'Baixa'], 'Restablecer': ['Reset', 'Restableix'],
+    'Pausa': ['Pause', 'Pausa'], 'Reanudar': ['Resume', 'Reprèn'],
   });
 })();

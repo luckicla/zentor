@@ -117,6 +117,7 @@
             <span class="lv-rtx"><b>${esc(r.title)}</b><small>${S().logo(r.src, 12)}<span>${esc(S().subline(r, !song || r.type === 'video'))}</span></small></span>
             <span class="lv-dur">${r.dur ? Mix.fmtTime(r.dur) : ''}</span>
             ${song ? `<button type="button" class="v-ibtn sr-save${sv ? ' on' : ''}" data-save="${esc(r.key)}" aria-label="${esc(t(sv ? 'Guardada' : 'Guardar en tu música'))}" title="${esc(t(sv ? 'Guardada' : 'Guardar en tu música'))}">${icon(sv ? 'check' : 'plus', 20)}</button>` : icon('<path d="m9 6 6 6-6 6"/>', 18)}
+            ${song ? LV.dlBtnR(r) : ''}
             <button type="button" class="v-ibtn" data-more-r="${esc(r.key)}" aria-label="${esc(t('Más opciones'))}">${icon('more', 20)}</button></div>`;
       };
       const tileOf = (r, list) => `<div class="lv-tile sr-tile${r.type === 'artist' || r.type === 'profile' ? ' round' : ''}${r.type === 'video' ? ' sr-wide' : ''}" role="button" tabindex="0" data-r="${reg(r, list)}" data-lv-menu>
@@ -370,7 +371,7 @@
         const sv = e.target.closest('[data-save]');
         if (sv) {
           const f = byKey.get(sv.dataset.save);
-          if (f?.r && !sv.classList.contains('on')) { remember(q()); sv.classList.add('on'); sv.innerHTML = icon('check', 20); if (await S().save(f.r)) Mix.toast(t('Guardada en tu música')); else { sv.classList.remove('on'); sv.innerHTML = icon('plus', 20); } }
+          if (f?.r && !sv.classList.contains('on')) { remember(q()); sv.classList.add('on'); sv.innerHTML = icon('check', 20); if (await S().save(f.r)) Mix.toast(t('Guardada en tu música'), 2400, { label: t('Ver'), run: () => Mix.showSaved(f.r.src === 'youtube' && f.r.v ? { ids: ['yt-' + f.r.v] } : {}) }); else { sv.classList.remove('on'); sv.innerHTML = icon('plus', 20); } }
           return;
         }
         const mr = e.target.closest('[data-more-r]'); if (mr) { const f = byKey.get(mr.dataset.moreR); if (f?.r) S().menu(f.r, mr, { list: f.list, name: name(), onSave: repaintMarks }); return; }
@@ -399,6 +400,13 @@
         pane.insertBefore(band, mainEl);
         band.onclick = el.onclick; band.onkeydown = el.onkeydown; // (the events were delegated on el)
         offs.push(() => band.remove());
+      }
+      // PC: the chips are clear over the background while you're at the top, and take the glass
+      // of the head (transp.css) only once results scroll under them
+      if (V25.formFactor() !== 'phone' && mainEl && chipBox) {
+        const stuck = () => chipBox.classList.toggle('stuck', mainEl.scrollTop > 2);
+        mainEl.addEventListener('scroll', stuck, { passive: true }); stuck();
+        offs.push(() => mainEl.removeEventListener('scroll', stuck));
       }
       // the rows of chips slide sideways: a fade at the side where there's more
       const fades = [...(chipBox ? chipBox.querySelectorAll('.sr-chips') : [])];

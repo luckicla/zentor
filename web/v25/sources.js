@@ -234,8 +234,12 @@
       const y = await spResolve(r); if (!y || mine !== spRun) return;
       const yt = Y(); if (!yt) return;
       await yt.play([y], y.v, name);
-      // the rest of the list, found on YouTube one by one and queued behind it
-      for (const x of same.slice(i + 1, i + 26)) { if (mine !== spRun) break; const z = await spResolve(x, true); if (z && mine === spRun) { const ids = yt.listen([z]); await Z()?.reload(); Mix.enqueue(ids); } }
+      // the rest of the list, found on YouTube one by one and queued behind it — as the app's
+      // (out of the queue as soon as you put something else on), and only while what plays is
+      // still this: you went to a playlist, it stops
+      const ctx0 = JSON.stringify(Z()?.context?.() || null);
+      const still = () => mine === spRun && JSON.stringify(Z()?.context?.() || null) === ctx0;
+      for (const x of same.slice(i + 1, i + 26)) { if (!still()) break; const z = await spResolve(x, true); if (z && still()) { const ids = yt.listen([z]); await Z()?.reload(); if (still()) (Mix.enqueueAuto || Mix.enqueue)(ids); } }
     }
   }
   // an album / playlist / artist / profile: its page (the library's own for your music)
@@ -268,6 +272,16 @@
     }
     return false;
   }
+  // the id of a result in your music, saving it first if it isn't (to add it to a playlist)
+  async function idsOf(r) {
+    if (!r || !isSong(r)) return [];
+    if (r.src === 'local') return r.track ? [r.track.id] : [];
+    if (!saved(r) && !await save(r)) return [];
+    if (r.src === 'youtube') return ['yt-' + r.v];
+    if (r.src === 'soundcloud') return ['sc-' + String(r.id).replace(/^sc-/, '')];
+    if (r.src === 'spotify') { const y = spCache.get(fold(r.title) + '|' + fold(r.artist)) || await spResolve(r); return y && y.v ? ['yt-' + y.v] : []; }
+    return [];
+  }
   // several songs at once (a page's «Guardar»): YouTube and SoundCloud directly; Spotify, found on YouTube
   async function saveAll(list) {
     const l = (list || []).filter(isSong);
@@ -287,6 +301,15 @@
     else if (r.src === 'spotify') { const y = await spResolve(r); const yt = Y(); if (!y || !yt) return; ids = yt.listen([y]); await Z()?.reload(); }
     if (ids.length) next ? Mix.playNext(ids) : Mix.enqueue(ids);
   }
+  // «Descargar»: a song from YouTube (or a Spotify one, found on YouTube) down to a file of yours, to listen without internet
+  const downloadable = r => isSong(r) && (r.src === 'youtube' || r.src === 'spotify');
+  async function download(r) {
+    if (!downloadable(r)) return false;
+    const y = r.src === 'youtube' ? ytTrack(r) : await spResolve(r);
+    if (!y || !y.v) return false;
+    await Mix.yt.download(y);
+    return true;
+  }
   const openURL = u => { if (!u) return; if (Mix.android) location.href = u; else window.open(u, '_blank', 'noopener'); };
   const LABEL = { local: 'Tu música', youtube: 'YouTube', spotify: 'Spotify', soundcloud: 'SoundCloud' };
   const TYPE_LABEL = { song: 'Canción', video: 'Vídeo', album: 'Álbum', single: 'Sencillo', playlist: 'Playlist', artist: 'Artista', profile: 'Perfil' };
@@ -300,6 +323,8 @@
       song ? { icon: 'next', label: 'Reproducir a continuación', run: async () => { await enqueue(r, true); Mix.toast(t('La siguiente de la cola')); } } : null,
       song ? { icon: 'queueEnd', label: 'Añadir a la cola', run: async () => { await enqueue(r); Mix.toast(t('Al final de la cola')); } } : null,
       song && !saved(r) ? { icon: 'plus', label: 'Guardar en tu música', run: async () => { if (await save(r)) { Mix.toast(t('Guardada en tu música')); o.onSave?.(); } } } : null,
+      song && V25.addItems ? { icon: 'addList', label: 'Añadir a una playlist', sub: () => V25.addItems(async () => { const l = await idsOf(r); o.onSave?.(); return l; }) } : null,
+      downloadable(r) ? { icon: 'download', label: 'Descargar (sin internet)', run: async () => { if (await download(r)) Mix.toast(t('Descargando…')); } } : null,
       { sep: true },
       r.url ? { icon: r.src === 'youtube' ? 'yt' : 'share', label: `${t('Abrir en')} ${LABEL[r.src]}`, run: () => openURL(r.url) } : null,
       r.url ? { icon: 'copy', label: 'Copiar enlace', run: () => navigator.clipboard?.writeText(r.url).then(() => Mix.toast(t('Enlace copiado')), () => {}) } : null,
@@ -376,7 +401,7 @@
     return bits.join(' · ');
   }
 
-  Mix.sources = { SOURCES, GROUPS, GROUP_OF, LABEL, TYPE_LABEL, fromYT, suggest, search, score, best, merge, play, open, load, save, saveAll, saved, enqueue, menu, logo, subline, fold, isSong, empty };
+  Mix.sources = { SOURCES, GROUPS, GROUP_OF, LABEL, TYPE_LABEL, fromYT, suggest, search, score, best, merge, play, open, load, save, saveAll, idsOf, saved, enqueue, download, downloadable, menu, logo, subline, fold, isSong, empty };
   Mix.sc = {
     search: (q, n, signal) => SC()?.search(q, n, signal) || Promise.resolve([]),
     play: (list, startId, name) => SC()?.play(list, startId, name),

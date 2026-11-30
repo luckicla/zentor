@@ -122,6 +122,8 @@ const Mix = (() => {
     playAll(startId) { zt()?.playContext({ type: 'all' }, startId || undefined); },
     // queue: at the end (enqueue) or right after this one (playNext)
     enqueue: t => { for (const id of ids([].concat(t))) zt()?.enqueue(id, false); },
+    // (queued by the app itself, not by you: out of the queue as soon as you put something on)
+    enqueueAuto: t => { for (const id of ids([].concat(t))) zt()?.enqueue(id, false, null, true); },
     playNext: t => { for (const id of ids([].concat(t)).reverse()) zt()?.playNext(id); },
     queueMove(from, to) { const z = zt(); if (!z) return; const q = z.queueIds(); if (from < 0 || from >= q.length) return; const [x] = q.splice(from, 1); q.splice(Math.max(0, Math.min(q.length, to)), 0, x); z.queueSet(q); },
     queueRemove(i) { const z = zt(); if (!z) return; const q = z.queueIds(); if (typeof i === 'string') i = q.indexOf(i); if (i >= 0) { q.splice(i, 1); z.queueSet(q); } },
@@ -189,7 +191,7 @@ const Mix = (() => {
     // (libviews) the songs of a playlist in a new order (all of them, or the ones shown: the rest keep their places)
     reorder: (id, list) => P()?.reorder(id, ids(list)),
     // its own picture: `file` (a File / Blob) or, without it, the file picker. Not on Android (like Legacy)
-    canCover: () => !ANDROID,
+    canCover: () => true, // (Android too: its server keeps them — LocalServer /plcover — and the WebView opens the file picker)
     async setCover(id, file) {
       if (!file) file = await new Promise(res => { const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*'; i.onchange = () => res(i.files[0] || null); i.click(); });
       if (!file) return false;
@@ -249,6 +251,26 @@ const Mix = (() => {
       const got = Y.listen(l.map(r => ({ v: r.v, title: r.title, artist: r.artist, album: r.album, dur: r.dur || r.duration || 0 })));
       await zt()?.reload();
       next ? player.playNext(got) : player.enqueue(got);
+    },
+    // «Descargar»: results of the internet (not yet in your music) → they become songs of the app (temporary ones, as when
+    // listened) and come down as files, like Legacy's «Descargar». Returns the ids.
+    async download(results) {
+      const Y = mod('YouTube'); const l = [].concat(results).filter(r => r && r.v); if (!Y || !l.length) return [];
+      const ids = Y.listen(l.map(r => ({ v: r.v, title: r.title, artist: r.artist, album: r.album, dur: r.dur || r.duration || 0 })));
+      await zt()?.reload();
+      ids.forEach(id => Y.download(id));
+      return ids;
+    },
+    // the same for a whole album / list: { key, name, results?, ids? } (the dialog to choose which ones, then the bar)
+    async downloadAll(o) {
+      const Y = mod('YouTube'); if (!Y?.downloadAll || !o) return;
+      let ids = o.ids || [];
+      if (o.results) {
+        const l = o.results.filter(r => r && r.v);
+        ids = Y.listen(l.map(r => ({ v: r.v, title: r.title, artist: r.artist, album: r.album, dur: r.dur || r.duration || 0 })));
+        await zt()?.reload();
+      }
+      Y.downloadAll({ key: o.key, name: o.name, ids });
     },
     img: ytImg,
   };
@@ -349,6 +371,7 @@ const Mix = (() => {
   const tids = list => ids([].concat(list));
   const removeTracks = list => zt()?.removeTracks(tids(list));
   const deleteTracks = list => zt()?.deleteTracks(tids(list));
+  const forgetTracks = list => zt()?.forgetTracks?.(tids(list));
   const pickCover = t => { const id = typeof t === 'string' ? t : t && t.id; if (id) zt()?.pickCover(id); };
   // «Intercambiar título y artista» (kept by MixUp, the file isn't touched; app.js → /api/metafix)
   const swapNames = t => { const id = typeof t === 'string' ? t : t && t.id; if (id) zt()?.swapNames?.(id); };
@@ -457,7 +480,9 @@ const Mix = (() => {
   /* ---------------- small things ---------------- */
   const fmtTime = s => { if (!isFinite(s) || s < 0) s = 0; s = Math.floor(s); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = String(s % 60).padStart(2, '0'); return h ? `${h}:${String(m).padStart(2, '0')}:${x}` : `${m}:${x}`; };
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const toast = (m, ms) => (zt()?.toast ? zt().toast(m, ms) : window.toast?.(m, ms));
+  const toast = (m, ms, act) => (zt()?.toast ? zt().toast(m, ms, act) : window.toast?.(m, ms, act));
+  // open where something just saved is ({ list } / { ids } / { album }): its playlist, album or your songs
+  const showSaved = d => zt()?.showSaved?.(d);
   const haptic = k => { try { zt()?.haptic(k); } catch {} };
   const t = s => (typeof I18N !== 'undefined' ? I18N.t(s) : s);
 
@@ -516,7 +541,7 @@ const Mix = (() => {
     history: { listens, recent, frequent, usual },
     // panels of the engine
     openSettings, closeSettings, settingsOpen, openPluginPage, lyrics, dj, legacyQueue, songMenu, addLocalFiles,
-    removeTracks, deleteTracks, pickCover, swapNames, share, ab, video, download,
+    removeTracks, deleteTracks, forgetTracks, showSaved, pickCover, swapNames, share, ab, video, download,
     stats, artistInfo, artistInfoOn, waveform,
     // the rest
     settings, plugins, store, updates, account, avatar, ytHome, parati,

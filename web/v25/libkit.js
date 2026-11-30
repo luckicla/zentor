@@ -8,6 +8,8 @@
 //   LV.plays()             how many times each song was played (cached, for «más escuchadas»)
 //   LV.headBack(), LV.fadeTitle(name)   the back arrow and the title that shows on scrolling (detail views)
 //   LV.hero(o)             the head of an album / artist / playlist (blurred backdrop)
+//   LV.dlBtn(tr) / LV.dlBtnR(r) / LV.dlAll(key, name, { tracks | results })   «Descargar»: the button of a song of the internet (a
+//                          row), of a result of a search / page, and the general one of a head (only if there's something to download)
 // Only drawn with the 2.5 design on (everything under html.d25, libviews.css).
 
 const LV = (() => {
@@ -62,7 +64,9 @@ const LV = (() => {
       + lead
       + `<span class="lv-rtx"><b>${esc(tr.title)}</b><small>${sub}</small></span>`
       + `<button type="button" class="lv-like${liked ? ' on' : ''}${o.like ? ' always' : ''}" data-like="${esc(tr.id)}" aria-label="${esc(t('Me gusta'))}" aria-pressed="${liked}">${icon('heart', 18)}</button>`
-      + `<span class="lv-dur">${tr.duration ? Mix.fmtTime(tr.duration) : ''}</span>`
+      // (the download button, when there's one, sits in the duration's column: the heart stays
+      // where it is in every row)
+      + (dl => dl ? `<span class="lv-dur lv-durdl">${dl}</span>` : `<span class="lv-dur">${tr.duration ? Mix.fmtTime(tr.duration) : ''}</span>`)(dlBtn(tr))
       + `<button type="button" class="v-ibtn lv-more" data-more="${esc(tr.id)}" aria-label="${esc(t('Más opciones'))}">${icon('more', 20)}</button></div>`;
   }
   // keeps the rows inside `box` marked: the one playing (and whether it plays), the hearts
@@ -78,6 +82,111 @@ const LV = (() => {
     const offs = [Mix.on('track', mark), Mix.on('state', mark), Mix.on('playlists', mark)];
     mark();
     return { mark, off: () => offs.forEach(f => f()) };
+  }
+
+
+  /* ---------------- «Descargar» (the same as Legacy's: YouTube.download / downloadAll) ---------------- */
+  // A song of the internet (YouTube: id «yt-…») isn't a file of yours until it's downloaded; then it becomes a normal song
+  // (another id) and the button goes away. The state (waiting / going / done) is painted from YouTube's own queue.
+  const Y = () => (typeof YouTube !== 'undefined' ? YouTube : null);
+  const isNet = tr => !!tr && !!tr.yt && String(tr.id).startsWith('yt-');
+  const dlDone = new Set();  // ids of songs whose file came down (the row keeps its old id until the song changes)
+  const dlRes = new Map();   // key → a result of the internet (search / page rows)
+  const dlLists = new Map(); // key → { name, ids?, results?, started }
+  const dlIc = (n, px) => `<span class="lv-dlic">${icon(n, px)}</span><i class="lv-dlring" aria-hidden="true"></i>`;
+  function dlBtn(tr) {
+    if (!isNet(tr)) return '';
+    dlSubscribe();
+    const p = Y()?.dlProgress?.(tr.id);
+    if (dlDone.has(tr.id)) return `<button type="button" class="v-ibtn lv-dl done" disabled aria-label="${esc(t('Descargada'))}" title="${esc(t('Descargada'))}"><span class="lv-dlic">${icon('check', 20)}</span></button>`;
+    return `<button type="button" class="v-ibtn lv-dl${p != null ? (p < 0 ? ' dling dlwait' : ' dling') : ''}" data-dl="${esc(tr.id)}" ${p > 0 ? `style="--dp:${Math.round(p * 100)}" ` : ''} aria-label="${esc(t('Descargar (sin internet)'))}" title="${esc(t('Descargar (sin internet)'))}">${dlIc('download', 20)}</button>`;
+  }
+  // a result of a search or of a page (not a song of yours yet): YouTube, or Spotify (found on YouTube)
+  function dlBtnR(r) {
+    if (!r || !(r.type === 'song' || r.type === 'video') || (r.src !== 'youtube' && r.src !== 'spotify')) return '';
+    dlRes.set(r.key, r); dlSubscribe();
+    const v = r.src === 'youtube' ? r.v : '';
+    const p = v ? Y()?.dlProgress?.('yt-' + v) : null;
+    if (v && dlDone.has('yt-' + v)) return `<button type="button" class="v-ibtn lv-dl done" disabled aria-label="${esc(t('Descargada'))}" title="${esc(t('Descargada'))}"><span class="lv-dlic">${icon('check', 20)}</span></button>`;
+    return `<button type="button" class="v-ibtn lv-dl${p != null ? (p < 0 ? ' dling dlwait' : ' dling') : ''}" ${p > 0 ? `style="--dp:${Math.round(p * 100)}" ` : ''}data-dlr="${esc(r.key)}"${v ? ` data-dlv="${esc(v)}"` : ''} aria-label="${esc(t('Descargar (sin internet)'))}" title="${esc(t('Descargar (sin internet)'))}">${dlIc('download', 20)}</button>`;
+  }
+  // the head's general button: o.tracks (songs of the app) or o.results (of the internet). '' if there's nothing to download
+  function dlAll(key, name, o = {}) {
+    let e;
+    if (o.results) {
+      const rs = o.results.filter(r => r && r.src === 'youtube' && r.v && (r.type === 'song' || r.type === 'video'));
+      if (!rs.length) return '';
+      e = { name, results: rs, ids: rs.map(r => 'yt-' + r.v), started: false };
+    } else {
+      const ids = (o.tracks || []).filter(isNet).map(x => x.id);
+      if (!ids.length) return '';
+      e = { name, ids, started: true };
+    }
+    dlLists.set(key, e); dlSubscribe();
+    const bt = Y()?.dlBatch?.(), going = !!(bt && bt.list === key);
+    return `<button type="button" class="v-btn ghost sm lv-dlall${going ? ' dling' : ''}" data-dlall="${esc(key)}"${going ? ` style="--dp:${bt.pct}"` : ''} aria-label="${esc(t('Descargar todo'))}" title="${esc(t('Descargar todo'))}"><span class="lv-dlic">${icon('download', 18)}</span><span class="lv-dltx">${going ? bt.pct + '%' : esc(t('Descargar'))}</span><i class="lv-dlfill" aria-hidden="true"></i></button>`;
+  }
+  function paintDl() {
+    const y = Y(); if (!y?.dlProgress) return;
+    const doneRow = b => { if (b.classList.contains('done')) return; b.classList.remove('dling', 'dlwait'); b.classList.add('done'); b.disabled = true; b.title = t('Descargada'); b.setAttribute('aria-label', t('Descargada')); b.innerHTML = `<span class="lv-dlic">${icon('check', 20)}</span>`; };
+    document.querySelectorAll('.lv-dl[data-dl]').forEach(b => {
+      if (dlDone.has(b.dataset.dl)) { doneRow(b); return; }
+      const p = y.dlProgress(b.dataset.dl), on = p != null;
+      b.classList.toggle('dling', on); b.classList.toggle('dlwait', on && p < 0);
+      if (on) b.style.setProperty('--dp', Math.max(0, Math.round(p * 100))); else b.style.removeProperty('--dp');
+    });
+    document.querySelectorAll('.lv-dl[data-dlv]').forEach(b => {
+      if (dlDone.has('yt-' + b.dataset.dlv)) { doneRow(b); return; }
+      const p = y.dlProgress('yt-' + b.dataset.dlv), on = p != null;
+      b.classList.toggle('dling', on); b.classList.toggle('dlwait', on && p < 0);
+      if (on) b.style.setProperty('--dp', Math.max(0, Math.round(p * 100))); else b.style.removeProperty('--dp');
+    });
+    const bt = y.dlBatch();
+    const have = new Set(Mix.tracks().filter(x => x.yt).map(x => x.id));
+    document.querySelectorAll('.lv-dlall[data-dlall]').forEach(b => {
+      const key = b.dataset.dlall, e = dlLists.get(key);
+      const going = !!(bt && bt.list === key);
+      b.classList.toggle('dling', going);
+      if (going) {
+        b.style.setProperty('--dp', bt.pct);
+        const tx = `${t('Descargando')} ${Math.min(bt.done + 1, bt.total)} / ${bt.total} · ${bt.pct}%`;
+        b.title = tx; b.setAttribute('aria-label', tx);
+        const x = b.querySelector('.lv-dltx'); if (x) x.textContent = `${bt.pct}%`;
+        return;
+      }
+      // everything of it came down: a check (until the view paints itself again)
+      const done = !!e && e.started && e.ids.length > 0 && !e.ids.some(id => have.has(id));
+      b.classList.toggle('done', done);
+      const lb = done ? t('Descargadas') : t('Descargar todo');
+      b.title = lb; b.setAttribute('aria-label', lb); b.disabled = done;
+      const ic = b.querySelector('.lv-dlic');
+      if (ic) { const want = done ? 'check' : 'download'; if (ic.dataset.ic !== want) { ic.dataset.ic = want; ic.innerHTML = icon(want, 18); } }
+      const x = b.querySelector('.lv-dltx'); if (x) x.textContent = done ? t('Descargadas') : t('Descargar');
+      b.style.removeProperty('--dp');
+    });
+  }
+  let dlSub = false;
+  const dlSubscribe = () => {
+    const y = Y(); if (dlSub || !y?.onDl) return; dlSub = true; y.onDl(paintDl);
+    y.onDownloaded?.(d => { if (d && d.ok && d.from) { dlDone.add(d.from); paintDl(); } });
+  };
+  {
+    // (before any view's own click: a button inside a row must not also play the row)
+    document.addEventListener('click', async e => {
+      const b = e.target.closest?.('.lv-dl, .lv-dlall'); if (!b || b.disabled) return;
+      e.preventDefault(); e.stopPropagation();
+      Mix.haptic?.('tap');
+      if (b.dataset.dl) { Mix.download(b.dataset.dl); Mix.toast(t('Descargando…')); }
+      else if (b.dataset.dlr) {
+        const r = dlRes.get(b.dataset.dlr); if (!r) return;
+        b.classList.add('dling', 'dlwait');
+        if (await Mix.sources.download(r)) Mix.toast(t('Descargando…')); else b.classList.remove('dling', 'dlwait');
+      } else if (b.dataset.dlall) {
+        const e2 = dlLists.get(b.dataset.dlall); if (!e2) return;
+        e2.started = true;
+        await Mix.yt.downloadAll({ key: b.dataset.dlall, name: e2.name, ids: e2.results ? undefined : e2.ids, results: e2.results });
+      }
+    }, true);
   }
 
   /* ---------------- the virtual list / grid ---------------- */
@@ -252,6 +361,9 @@ const LV = (() => {
     play(list[Math.floor(Math.random() * list.length)].id);
   }
 
-  return { stats, fold, cmp, img, cover, total, songs, plays, playsOf, row, liveRows, vlist, songList, dragReorder, headBack, fadeTitle, hero, playBtns, shufflePlay };
+  return { stats, fold, cmp, img, cover, total, songs, plays, playsOf, row, liveRows, vlist, songList, dragReorder, headBack, fadeTitle, hero, playBtns, shufflePlay, dlBtn, dlBtnR, dlAll, paintDl };
 })();
 window.LV = LV;
+I18N.add({
+  'Descargando': ['Downloading', 'Descarregant'], 'Descargadas': ['Downloaded', 'Descarregades'], 'Descargada': ['Downloaded', 'Descarregada'], 'Descargar': ['Download', 'Descarrega'],
+});

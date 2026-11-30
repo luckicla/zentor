@@ -33,13 +33,14 @@
           ${r.type === 'album' || r.type === 'single' ? `<span class="lv-num"><span>${i + 1}</span></span>` : `<span class="lv-rart">${icon('note', 18)}${LV.img(x.img)}</span>`}
           <span class="lv-rtx"><b>${esc(x.title)}</b><small>${esc([x.artist, x.album && r.type !== 'album' ? x.album : ''].filter(Boolean).join(' · '))}</small></span>
           <span class="lv-dur">${x.dur ? Mix.fmtTime(x.dur) : ''}</span>
+          ${LV.dlBtnR(x)}
           <button type="button" class="v-ibtn" data-more-r="${esc(x.key)}" aria-label="${esc(t('Más opciones'))}">${icon('more', 20)}</button></div>`;
       const tile = (x, list) => `<div class="lv-tile sr-tile${x.type === 'artist' || x.type === 'profile' ? ' round' : ''}${x.type === 'video' ? ' sr-wide' : ''}" role="button" tabindex="0" data-r="${reg(x, list)}" data-lv-menu>${V25.html.art(x.img, iconOf(x), 'lv-art')}<b>${esc(x.title)}</b><small class="sr-tsub"><span>${esc(S().subline(x, x.type !== 'artist'))}</span></small></div>`;
       el.innerHTML = `<div class="lv-detail rp">${hero({}, '')}<div class="rp-body">${'<div class="lv-skrow"><i></i><span><b></b><small></small></span></div>'.repeat(6)}</div></div>`;
       const paint = () => {
         const p = page, songs = p.tracks || [];
         byKey.clear();
-        const acts = (songs.length ? LV.playBtns(false, `<button type="button" class="v-ibtn lv-act" data-act="saveall" aria-label="${esc(t('Guardar todo en tu música'))}" title="${esc(t('Guardar todo en tu música'))}">${icon('plus', 24)}</button>`) : '')
+        const acts = (songs.length ? LV.playBtns(false, LV.dlAll('r:' + r.key, p.name || r.title, { results: songs }) + `<button type="button" class="v-ibtn lv-act" data-act="saveall" aria-label="${esc(t('Guardar todo en tu música'))}" title="${esc(t('Guardar todo en tu música'))}">${icon('plus', 24)}</button>${r.type === 'playlist' ? `<button type="button" class="v-ibtn lv-act" data-act="saveplaylist" aria-label="${esc(t('Guardar como playlist'))}" title="${esc(t('Guardar como playlist'))}">${icon('<path d="M4 6h12M4 12h12M4 18h7"/><path d="M18 14v7M14.5 17.5h7"/>', 24)}</button>` : ''}`) : '')
           + (r.url ? `<button type="button" class="v-ibtn lv-act" data-act="ext" aria-label="${esc(t('Abrir en') + ' ' + S().LABEL[r.src])}" title="${esc(t('Abrir en') + ' ' + S().LABEL[r.src])}">${icon('<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>', 22)}</button>` : '');
         el.innerHTML = `<div class="lv-detail rp">${hero(p, acts)}
           ${p.note ? `<p class="v-hint rp-note">${esc(p.note)}</p>` : ''}
@@ -61,7 +62,25 @@
           if (k === 'retry') { V25.go('remote', params, { replace: true }); return; }
           if (k === 'play' && songs.length) S().play(songs[0], songs, name());
           else if (k === 'shuffle' && songs.length) { if (Mix.state().shuffle === 'off') Mix.shuffle('on'); const x = songs[Math.floor(Math.random() * songs.length)]; S().play(x, songs, name()); }
-          else if (k === 'saveall' && songs.length) { a.disabled = true; const n = await S().saveAll(songs); Mix.toast(`${t('Guardadas en tu música')}: ${n}`); a.disabled = false; }
+          else if (k === 'saveall' && songs.length) {
+            a.disabled = true; const n = await S().saveAll(songs); Mix.toast(`${t('Guardadas en tu música')}: ${n}`); a.disabled = false;
+            // and there it is: the album (all of it from one) or your songs
+            if (n) Mix.showSaved({ ids: songs.filter(x => x.src === 'youtube' && x.v).map(x => 'yt-' + x.v), album: r.type === 'album' || r.type === 'single' ? name() : '' });
+          }
+          else if (k === 'saveplaylist' && songs.length) {
+            // a playlist of MixUp with the name and the songs of this one, in order (if it's already there: only the missing ones)
+            a.disabled = true;
+            try {
+              await S().saveAll(songs);
+              const ids = []; for (const x of songs) { const l = await S().idsOf(x); if (l[0] && !ids.includes(l[0])) ids.push(l[0]); }
+              if (!ids.length) { Mix.toast(t('No se ha podido añadir')); return; }
+              const nm = name(), had = Mix.playlists().find(p => !p.liked && p.name === nm);
+              let pl = had, n = 0;
+              if (had) { n = Mix.pl.add(had.id, ids); if (!n) { Mix.toast(`${t('Ya estaba en')} «${nm}»`, 2400, { label: t('Ver'), run: () => Mix.showSaved({ list: had.id }) }); return; } }
+              else { pl = Mix.pl.create(nm, ids); }
+              if (pl) Mix.toast(had ? `${t('Añadida a')} «${nm}»: ${n}` : t('Playlist guardada'), 2400, { label: t('Ver'), run: () => Mix.showSaved({ list: pl.id }) });
+            } finally { a.disabled = false; }
+          }
           else if (k === 'ext' && r.url) { if (Mix.android) location.href = r.url; else window.open(r.url, '_blank', 'noopener'); }
           return;
         }
@@ -75,6 +94,7 @@
   });
   I18N.add({
     'Guardar todo en tu música': ['Save all to your music', 'Desa-ho tot a la teva música'], 'Guardadas en tu música': ['Saved to your music', 'Desades a la teva música'],
+    'Guardar como playlist': ['Save as playlist', 'Desa com a llista'], 'Playlist guardada': ['Playlist saved', 'Llista desada'],
     'Información': ['About', 'Informació'], 'No se pudo abrir (¿hay internet?)': ['Couldn\'t open it (are you online?)', 'No s\'ha pogut obrir (hi ha internet?)'], 'Reintentar': ['Try again', 'Torna-ho a provar'],
   });
 })();

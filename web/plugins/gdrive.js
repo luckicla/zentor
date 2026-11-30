@@ -200,8 +200,8 @@ const DriveSync = (() => {
     if (remote && Copy()) { try { await Copy().restore(remote); } catch (e) { console.error('drive copy', e); } }
     const mine = ZT.allTracks().filter(t => !t.tmp);
     const lx = C.localIndex(mine);
-    const P = Playlists.raw();
-    const hid0 = (Settings.get().hidden || []).filter(id => !String(id).startsWith('gone:') || !lx.byFp.has(String(id).slice(5)));
+    const P = Playlists.raw(), hid0Raw = Settings.get().hidden || [];
+    const hid0 = hid0Raw.filter(id => !String(id).startsWith('gone:') || !lx.byFp.has(String(id).slice(5)));
     // the state of the last Drive sync: only if it's this account's and Drive still has a
     // state (a missing or foreign one never deletes anything here: it's a union)
     let base0 = get(BASE, null);
@@ -229,6 +229,7 @@ const DriveSync = (() => {
     const jr = await dget('journal.json');
     if (jr && jr.data && Array.isArray(jr.data.events)) Journal.absorb(jr.data.events);
     const gone = Journal.apply(M, Journal.events()).gone;
+    try { Journal.guard?.(M, L, R, Journal.events()); } catch (e) { console.error('drive guard', e); }
     // playlist pictures: whoever has the version the merge kept gives it to the others
     const covers = { ...(doc.covers || {}) };
     const lm = new Map((P.lists || []).map(l => [l.id, l.cover || 0]));
@@ -269,10 +270,11 @@ const DriveSync = (() => {
     // only now, here: what the merge decided
     applying++;
     try {
-      const out = ix => ({ liked: C.fromFp(M.liked, ix), lists: M.lists.map(l => ({ ...l, tracks: C.fromFp(l.tracks, ix) })) });
-      Playlists.replace(out(lx));
-      const hid = C.fromFp(M.hidden, lx);
-      if (!C.same(hid, Settings.get().hidden || [])) Journal.silently(() => Settings.set({ hidden: hid }));
+      // (what changed here while this sync talked to Drive is kept, merged on top: C.settle)
+      const st = C.settle ? C.settle(P, hid0Raw, M, lx) : { playlists: { liked: C.fromFp(M.liked, lx), lists: M.lists.map(l => ({ ...l, tracks: C.fromFp(l.tracks, lx) })) }, hidden: C.fromFp(M.hidden, lx) };
+      Playlists.replace(st.playlists);
+      if (!C.same(st.hidden, Settings.get().hidden || [])) Journal.silently(() => Settings.set({ hidden: st.hidden }));
+      if (st.again) dirty = true;
     } finally { applying--; }
     for (const id of pics) {
       try { const r = await dget('plcover-' + id, false); if (r) await fetch('/plcover/' + id, { method: 'PUT', body: r.data }); } catch {}
@@ -364,15 +366,17 @@ const DriveSync = (() => {
     if (started) { soon(1500); return; }
     started = true;
     try { sig = sigOf(Settings.get()); } catch {}
-    try { Settings.onChange(s => { const n = sigOf(s); if (n !== sig) { sig = n; if (!applying) { dirty = true; if (!busy) soon(8000); } } }); } catch {}
+    try { Settings.onChange(s => { const n = sigOf(s); if (n !== sig) { sig = n; if (!applying) { dirty = true; if (!busy) soon(2000); } } }); } catch {}
     const hook = () => {
       if (typeof Playlists === 'undefined') { setTimeout(hook, 500); return; }
-      Playlists.onChange(() => { if (!applying) { dirty = true; if (!busy) soon(8000); } });
+      Playlists.onChange(() => { if (!applying) { dirty = true; if (busy) again = true; else soon(2000); } });
     };
     hook();
-    // every 5 minutes while in front (a cheap look); when it comes back; when the internet does
-    setInterval(() => { if (enabled && !document.hidden && (!S.check || Date.now() - S.check > 4.5 * 60e3)) run(false); }, 60e3);
-    document.addEventListener('visibilitychange', () => { if (!document.hidden && (!S.check || Date.now() - S.check > 2 * 60e3)) soon(1500); });
+    // every 20 s while in front (a cheap look at the list of files: nothing is downloaded if
+    // nothing changed), so two devices open at once see each other's changes almost at once;
+    // when it comes back; when the internet does
+    setInterval(() => { if (enabled && !busy && !document.hidden && (!S.check || Date.now() - S.check > 18e3)) run(false); }, 20e3);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) soon(800); });
     addEventListener('online', () => soon(2000));
     GoogleAcct.onChange(st => { changed(); if (st.connected) { dirty = true; soon(1000); } });
     soon(5000); // at start (once the music and the register are loaded)

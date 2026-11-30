@@ -40,7 +40,7 @@ const YouTube = (() => {
     const src = String(a.getAttribute('src') || '');
     const whole = src.replace(/([?&])p=1\b/, '$1p=0').replace(/&(r|t|j)=\d+/g, '');
     if (!/[?&]p=0\b/.test(whole)) return false;
-    onStep?.('Bajando la canción entera para saltar ahí…');
+    onStep?.('Cargando ese trozo…');
     fetch(whole + '&prep=1').then(r => {
       if (!isMine()) return;
       if (!r.ok) throw new Error();
@@ -75,6 +75,16 @@ const YouTube = (() => {
       const d = await (await fetch('/api/youtube', { cache: 'no-store' })).json();
       doc = d && Array.isArray(d.items) ? d : { items: [] };
     } catch { doc = { items: [] }; }
+    pendIds = null;
+  }
+  // reads the list again after the phone wrote it (WiFi sync) WITHOUT dropping what this page added
+  // meanwhile: the file is joined to the list in memory (before, init() replaced it and the song
+  // saved here between the phone's read and its write was lost for good)
+  async function refresh() {
+    try {
+      const d = await (await fetch('/api/youtube', { cache: 'no-store' })).json();
+      if (d && Array.isArray(d.items)) merge(d);
+    } catch {}
     pendIds = null;
   }
   const save = () => { pendIds = null; return fetch('/api/youtube', { method: 'PUT', body: JSON.stringify(doc) }).catch(() => {}); };
@@ -124,7 +134,15 @@ const YouTube = (() => {
       if (it.sp) clean.sp = String(it.sp);
       if (it.pend) clean.pend = String(it.pend);
       const old = doc.items.find(i => i.v === it.v);
-      if (old) Object.assign(old, clean); else { doc.items.push({ ...clean, added: +it.addedAt > 0 ? +it.addedAt : Date.now() }); n++; }
+      // (saved again by you, not restored with its old date: «re» = now, so it wins over a removal
+      // the other device did after its first «added» — before, the sync took it out again at once)
+      if (old) {
+        Object.assign(old, clean);
+        // saved by you: a normal YouTube song from now on — not one «pending to download» of the
+        // library copy (plugins/gdrive-copy.js), which came down by itself and swapped it for the file
+        if (!(+it.addedAt > 0)) { old.re = Date.now(); if (!it.pend) delete old.pend; }
+      }
+      else { doc.items.push({ ...clean, added: +it.addedAt > 0 ? +it.addedAt : Date.now() }); n++; }
       // added again on purpose: newer than its removal, so it stays
       if (doc.goneAt && it.v in doc.goneAt) delete doc.goneAt[it.v];
       if (doc.gone) doc.gone = doc.gone.filter(v => v !== it.v);
@@ -185,8 +203,10 @@ const YouTube = (() => {
     // removed stays). The old list without dates ("gone") doesn't remove anything.
     const goneAt = { ...(doc.goneAt || {}) };
     for (const [v, t] of Object.entries(other.goneAt || {})) if (!(goneAt[v] >= t)) goneAt[v] = t;
-    const keep = it => !(goneAt[it.v] > (it.added || 0));
+    const keep = it => !(goneAt[it.v] > Math.max(it.added || 0, it.re || 0));
     for (const it of other.items) if (it && it.v && !has(it.v) && keep(it)) doc.items.push(it);
+    // (the same song on both: the latest «saved again» travels too)
+    for (const it of other.items) { const m = it && it.re && doc.items.find(x => x.v === it.v); if (m && !(m.re >= it.re)) m.re = it.re; }
     doc.items = doc.items.filter(keep);
     doc.goneAt = goneAt;
     // the old list without dates: kept only so repair() doesn't bring those back
@@ -761,7 +781,7 @@ const YouTube = (() => {
     // what it's doing, step by step (a few seconds of silence look like it hung)
     function steps() {
       clearTimeout(stepT);
-      const list = [[0, 'Buscando en YouTube…'], [2500, 'Sacando el audio…'], [6000, 'Bajando el principio…'], [12000, 'YouTube va lento: sigue bajando…']];
+      const list = [[0, 'Buscando en YouTube…'], [2500, 'Sacando el audio…'], [6000, 'Cargando…'], [12000, 'YouTube va lento: sigue cargando…']];
       const vv = v;
       list.forEach(([ms, m], i) => { if (!i) { step = m; return; } setTimeout(() => { if (v === vv && loading && !(a && a.readyState >= 1)) { step = m; paint(); } }, ms); });
     }
@@ -1135,10 +1155,13 @@ const YouTube = (() => {
       if (got2) {
         const newId = got2.id;
         const swapIn = async () => {
-          const P = Playlists.raw();
+          const P = Playlists.raw(), before = JSON.parse(JSON.stringify(P));
           const swap = ids => [...new Set((ids || []).map(x => x === id ? newId : x))];
           P.liked = swap(P.liked);
           P.lists = (P.lists || []).map(l => ({ ...l, tracks: swap(l.tracks) }));
+          // (apunted: the YouTube one out, the file in, so the other devices swap it too and the
+          // sync's safety net — Journal.guard — doesn't bring the YouTube one back as a double)
+          try { if (typeof Journal !== 'undefined') Journal.playlists(before, P); } catch {}
           Playlists.replace(P);
           await remove([id]);
           tmp = tmp.filter(x => 'yt-' + x.v !== id); saveTmp();
@@ -1197,7 +1220,9 @@ const YouTube = (() => {
     }
     return `<button class="ibtn round dlall" data-act="dlall" title="Descargar todo (para escucharlas sin internet)" aria-label="Descargar todo">${ICON_DLALL}</button>`;
   }
+  const dlSubs = [];
   function paintDownloads() {
+    dlSubs.forEach(fn => { try { fn(); } catch (e) { console.error(e); } });
     document.querySelectorAll('.it[data-id^="yt-"]').forEach(el => {
       const id = el.dataset.id, on = dlp.has(id);
       el.classList.toggle('dling', on);
@@ -1219,8 +1244,11 @@ const YouTube = (() => {
   let dlBox = null;
   // listId: a playlist, 'songs' (Canciones: all of them) or 'g:album:key' /
   // 'g:artist:key' (an album or an artist)
+  // (2.5: also { key, name, ids } — the songs of an album / list that aren't a playlist of yours; `key`
+  // is what the header's button knows it by)
   function downloadAll(listId) {
-    let l = Playlists.get(listId);
+    if (listId && typeof listId === 'object') { var given = listId; listId = given.key; }
+    let l = given ? { name: given.name || '', tracks: given.ids || [] } : Playlists.get(listId);
     if (!l && listId === 'songs') l = { name: 'Canciones', tracks: ZT.tracks().map(t => t.id) };
     else if (!l && String(listId).startsWith('g:')) {
       const [, kind, ...k] = String(listId).split(':'), key = k.join(':');
@@ -1296,7 +1324,7 @@ const YouTube = (() => {
     if (has(r.v)) { ZT.toast(`«${r.title}» ya está en tu música`); return; }
     put([{ v: r.v, title: r.title, artist: r.artist, album: r.album, dur: r.dur, src: r.src }]);
     b.innerHTML = ICON.check; b.closest('.ys-row')?.classList.add('added');
-    ZT.toast(`«${r.title}» guardada en Canciones`);
+    ZT.toast(`«${r.title}» guardada en Canciones`, 2400, ZT.showSaved ? { label: 'Ver', run: () => ZT.showSaved({ ids: ['yt-' + r.v] }) } : undefined);
     await ZT.reload();
   }
   async function openList(browseId, title) {
@@ -1422,6 +1450,8 @@ const YouTube = (() => {
     if (dest === 'new') { const l = Playlists.create(name, ids, prev0.src ? { src: prev0.src } : undefined); ctx = { type: 'list', id: l.id }; ZT.toast(`Playlist «${name}» creada con ${what}`, 3000); }
     else if (dest === 'list') { const l = Playlists.get(listId); Playlists.add(listId, ids); ctx = { type: 'list', id: listId }; ZT.toast(`${what} en «${l ? l.name : 'la playlist'}»`, 3000); }
     else ZT.toast(`${what} en Canciones`, 2500);
+    // and there it is: the playlist, the album (all from one) or your songs
+    ZT.showSaved?.(ctx.type === 'list' ? { list: ctx.id } : { ids });
     // «Guardar y descargar todo»: and down they come, with the bar in the playlist
     if (andDownload) {
       const yts = ids.filter(id => String(id).startsWith('yt-'));
@@ -1660,7 +1690,7 @@ const YouTube = (() => {
       if (wholeThenJump(a, vid, () => this.jumpTo, () => this.vid === vid && this.mode === 'audio', m => {
         if (!m) { this.jumping = null; return; }
         if (m === 'Saltando…') { this._t = this.jumpTo; this.jumping = null; }
-        ZT.toast(m.startsWith('Bajando') ? `${m} (${mmss(t)})` : m, 4000);
+        ZT.toast(m.startsWith('Cargando ese') ? `${m} (${mmss(t)})` : m, 4000);
       })) return;
       this.jumping = null;
       this._t = t;
@@ -1708,7 +1738,7 @@ const YouTube = (() => {
       if (autoplay) a.play().catch(() => {});
       // finding it takes a few seconds (yt-dlp): say so, so nobody taps play again
       clearTimeout(this.loadT);
-      const steps = [[700, 'Buscando la canción en YouTube…'], [3000, 'Sacando el audio de YouTube…'], [7000, 'Bajando el principio…'], [14000, 'YouTube va lento: sigue bajando…']];
+      const steps = [[700, 'Buscando la canción en YouTube…'], [3000, 'Sacando el audio de YouTube…'], [7000, 'Cargando…'], [14000, 'YouTube va lento: sigue cargando…']];
       const say = i => {
         if (i >= steps.length) return;
         this.loadT = setTimeout(() => {
@@ -1993,13 +2023,13 @@ const YouTube = (() => {
     a._jumping = vid;
     const ok = wholeThenJump(a, vid, () => a._jumpTo, () => String(a.getAttribute('src') || '').includes('/ytaudio/' + vid), m => {
       if (!m || m === 'Saltando…') a._jumping = null;
-      if (m) ZT.toast(m.startsWith('Bajando') ? `${m} (${mmss(a._jumpTo)})` : m, 4000);
+      if (m) ZT.toast(m.startsWith('Cargando ese') ? `${m} (${mmss(a._jumpTo)})` : m, 4000);
     });
     if (!ok) a._jumping = null;
     return ok;
   }
-  return { search, url: (v, whole) => ytURL(v, '', whole), ahead, importTracks, init, seekGrowing, tracks, remove, merge, doc: () => (doc.items.some(i => i.pend) ? { ...doc, items: doc.items.filter(i => !i.pend) } : doc), // (what syncs: not the songs waiting to be downloaded)
-    rawDoc: () => doc, onDownloaded: fn => dlDone.push(fn), setCoverHook: fn => { coverHook = fn; }, dlBusy: id => dlp.has(id), save: items => put(items), open, close, deck, repair, radio: ytmRadio, best, playable, listenHere, listen, download, downloadAll, cancelAll, paintDownloads, dlClass, dlPct, dlSlot, inline, parse, whyNot, recover, findSong, play, keep: v => { const i = tmp.find(x => x.v === v); if (i) put([i]); return !!i; }, hasKey: () => !!key() };
+  return { search, url: (v, whole) => ytURL(v, '', whole), ahead, importTracks, init, seekGrowing, tracks, remove, merge, refresh, doc: () => (doc.items.some(i => i.pend) ? { ...doc, items: doc.items.filter(i => !i.pend) } : doc), // (what syncs: not the songs waiting to be downloaded)
+    rawDoc: () => doc, onDownloaded: fn => dlDone.push(fn), setCoverHook: fn => { coverHook = fn; }, dlBusy: id => dlp.has(id), onDl: fn => { dlSubs.push(fn); }, dlProgress: id => (dlp.has(id) ? dlp.get(id) : null), dlBatch: () => (batch ? { list: batch.list, total: batch.total, done: batch.done, pct: batchPct(), ids: batch.ids } : null), save: items => put(items), open, close, deck, repair, radio: ytmRadio, best, playable, listenHere, listen, download, downloadAll, cancelAll, paintDownloads, dlClass, dlPct, dlSlot, inline, parse, whyNot, recover, findSong, play, keep: v => { const i = tmp.find(x => x.v === v); if (i) put([i]); return !!i; }, hasKey: () => !!key() };
 })();
 
 
@@ -2288,3 +2318,8 @@ const Recs = (() => {
   }
   return { fill, mark, pool, dz };
 })();
+if (typeof I18N !== 'undefined' && I18N.add) I18N.add({
+  'Cargando ese trozo…': ['Loading that part…', 'Carregant aquest tros…'],
+  'Cargando…': ['Loading…', 'Carregant…'],
+  'YouTube va lento: sigue cargando…': ['YouTube is slow: still loading…', 'YouTube va lent: continua carregant…'],
+});

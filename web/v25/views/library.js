@@ -67,8 +67,7 @@
     const g = kind === 'playlist' ? Mix.playlist(key) : kind === 'album' ? Mix.album(key) : Mix.artist(key);
     const tr = (g && g.tracks) || [];
     if (!tr.length) { Mix.toast(t('Está vacía')); return; }
-    const c = Mix.context();
-    if (c && tr.some(x => x.id === Mix.track()?.id) && (kind === 'playlist' ? c.type === 'list' && c.id === key : c.type === kind && c.key === key)) { Mix.toggle(); return; }
+    if (window.Live25?.is(kind, key)) { Mix.toggle(); return; }
     Mix.haptic('tap');
     if (kind === 'playlist') Mix.playPlaylist(key, tr[0].id); else if (kind === 'album') Mix.playAlbum(key, tr[0].id); else Mix.playArtist(key, tr[0].id);
   }
@@ -107,7 +106,7 @@
         else return;
         Mix.settings.set({ v25LibSections: on });
         if (!e.target.closest('[data-tog]')) Mix.haptic('select'); // (the switch vibrates in feel.js)
-        paint();
+        V25.flip ? V25.flip(b, '.lv-ed-row', 'data-id', paint) : paint();
       };
       paint();
     } });
@@ -150,7 +149,8 @@
         body.innerHTML = ''; body.className = 'lv-body';
         if (s.groups) {
           sum.innerHTML = '';
-          const kind = s.groups, grid = getView(sec) === 'grid', withCreate = kind === 'playlist' && !filter;
+          // («Crear playlist» as a card only when there's no playlist at all: otherwise the + up top does it)
+          const kind = s.groups, grid = getView(sec) === 'grid', withCreate = kind === 'playlist' && !filter && !items.length;
           if (!items.length && !withCreate) { body.innerHTML = V25.html.empty(filter ? t('Nada con ese filtro') : kind === 'album' ? t('Aún no hay álbumes') : t('Aún no hay artistas'), s.icon); return; }
           const host = document.createElement('div'); body.append(host);
           const n = items.length + (withCreate ? 1 : 0);

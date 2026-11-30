@@ -24,6 +24,14 @@ html.d25{
 /* 0…2 («Cuadradas»): square everything, circles included, exactly as Legacy
    does without .round (settings.js: .round = radius > 2) */
 html.d25:not(.round) #v25 *,html.d25:not(.round) #v25 *::before,html.d25:not(.round) #v25 *::after{border-radius:0!important}
+/* the icons' strokes too: rounded ends with rounded corners, straight ends and
+   sharp joins with «Cuadradas». Every line icon (2.5's and the Legacy ones
+   mirrored in the PC bar: shuffle, prev/next, repeat, cola, DJ…) is drawn
+   with stroke="currentColor", so this reaches all of them and no artwork. */
+html.d25.round svg[stroke="currentColor"]{stroke-linecap:round;stroke-linejoin:round}
+html.d25:not(.round) svg[stroke="currentColor"]{stroke-linecap:butt;stroke-linejoin:miter}
+/* the dot under shuffle / repeat when they're on: a round dot with round corners */
+html.d25.round .cbtn.on::after{border-radius:50%}
 /* the few fixed radii that should follow the setting too */
 html.d25.d25-pc .pc-kbd{border-radius:var(--v-r-s)}
 html.d25 .v-sheet-grab{border-radius:var(--v-r-pill)}
@@ -125,7 +133,7 @@ html.d25[data-ls=expressive] .lv-row.on{background:var(--acid);color:var(--on-ac
 html.d25[data-ls=expressive] .lv-row.on :is(b,small,span,.lv-rtx b,.v-ic){color:var(--on-acid)!important}
 html.d25[data-ls=expressive] .v-mini.p25-mini{background:linear-gradient(100deg,color-mix(in srgb,var(--acid) 30%,transparent),color-mix(in srgb,var(--acid) 12%,transparent) 70%),rgba(var(--bar-rgb,var(--v-bg-rgb)),.88)}
 html.d25[data-ls=expressive] .v-bar.p25-bar{background:color-mix(in srgb,var(--acid) 12%,rgba(var(--bar-rgb,var(--v-bg-rgb)),var(--p25-bar-a,.72)))}
-html.d25-pc[data-ls=expressive] .v-player{background:color-mix(in srgb,var(--acid) 12%,rgba(var(--bar-rgb,var(--ink-rgb)),var(--bar-a,.94)))}
+html.d25-pc[data-ls=expressive] .v-player{background:color-mix(in srgb,var(--acid) 12%,rgba(var(--bar-rgb,var(--ink-rgb)),min(var(--bar-a,.94),var(--side-a,.72))))}
 /* Crate: restrained and dense: hairlines instead of cards, small corners on
    pills too, dry tight titles, square play buttons */
 html.d25[data-ls=crate]{--v-r-pill:var(--v-r-s)}

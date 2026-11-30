@@ -23,7 +23,7 @@
         const meta = `${various ? `<span>${esc(t('Varios artistas'))}</span>` : `<button type="button" class="lv-h-link" data-artist="${esc(artistKey)}">${LV.cover(Mix.artist(artistKey) || {}, 'round lv-h-av', 'artist')}<b>${esc(g.artist)}</b></button>`}`
           + `${years.length ? `<span>${years[0]}${years.length > 1 ? '–' + years[years.length - 1] : ''}</span>` : ''}<span>${esc(LV.songs(list.length))}, ${esc(LV.total(list))}</span>`;
         const more = various ? [] : Mix.albums().filter(a => a.key !== key && a.artist === g.artist);
-        el.innerHTML = `<div class="lv-detail">${LV.hero({ kind: t('Álbum'), title: g.name, meta, art: LV.cover({ cover: g.cover }, 'lv-big', 'album'), back: g.cover, actions: LV.playBtns(true) })}
+        el.innerHTML = `<div class="lv-detail">${LV.hero({ kind: t('Álbum'), title: g.name, meta, art: LV.cover({ cover: g.cover }, 'lv-big', 'album'), back: g.cover, actions: LV.playBtns(true, LV.dlAll('g:album:' + key, g.name, { tracks: list })) })}
           <div class="lv-tracks lv-album-tracks"></div>
           ${more.length ? V25.html.shelf(`${t('Más de')} ${g.artist}`, more.map(a => `<div class="lv-tile" role="button" tabindex="0" data-open="album" data-key="${esc(a.key)}" data-group="album:${esc(a.key)}">${LV.cover(a, '', 'album')}<b>${esc(a.name)}</b><small>${esc(a.tracks.map(x => x.year).filter(Boolean)[0] || LV.songs(a.count))}</small></div>`).join(''), { id: 'more' }) : ''}</div>`;
         const host = el.querySelector('.lv-tracks');

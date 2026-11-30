@@ -178,6 +178,9 @@ const DriveCopy = (() => {
         // (not marked as had here: the copy keeps them)
         if (hidden.has(e.f) || hidden.has('gone:' + e.f)) continue;
         if (C().findFp(e.f, ix) || pendF.has(e.f)) continue;
+        // (a file of this device downloaded from the same video: the same song, its title and
+        // artist read another way here — before, it came down again by itself as a «(2)»)
+        if (e.yv && fromV().has(e.yv)) continue;
         look.push(e);
       }
     }
@@ -330,11 +333,19 @@ const DriveCopy = (() => {
     return !!(c && (c.saveData || /cellular|wimax|bluetooth/.test(c.type || '')));
   }
   const ytIds = () => new Set(((YouTube.rawDoc && YouTube.rawDoc().items) || []).map(i => 'yt-' + i.v));
-  // the pending ones whose YouTube song is still here (taken out by hand = forgotten)
+  // the videos this device already has a file from (downloaded here)
+  const fromV = () => new Set(Object.values(from));
+  // the pending ones whose YouTube song is still here (taken out by hand = forgotten); the ones you
+  // saved yourself (no «pend» mark any more) or whose video already has a file here: not pending
   function pendingIds() {
-    const have = ytIds();
+    const items = (YouTube.rawDoc && YouTube.rawDoc().items) || [];
+    const have = new Set(items.map(i => 'yt-' + i.v)), still = new Set(items.filter(i => i.pend).map(i => 'yt-' + i.v)), fv = fromV();
     let gone = 0;
-    for (const id of Object.keys(pend)) if (!have.has(id) && !(YouTube.dlBusy && YouTube.dlBusy(id))) { delete pend[id]; fetch('/ytcover/' + id.slice(3), { method: 'DELETE' }).catch(() => {}); gone++; }
+    for (const id of Object.keys(pend)) {
+      if (YouTube.dlBusy && YouTube.dlBusy(id)) continue;
+      if (!have.has(id)) { delete pend[id]; fetch('/ytcover/' + id.slice(3), { method: 'DELETE' }).catch(() => {}); gone++; }
+      else if (!still.has(id) || fv.has(id.slice(3))) { delete pend[id]; gone++; } // (kept as a YouTube song: its cover stays)
+    }
     if (gone) saveAll();
     return Object.keys(pend);
   }
