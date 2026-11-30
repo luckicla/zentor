@@ -77,6 +77,16 @@ const YouTube = (() => {
     } catch { doc = { items: [] }; }
     pendIds = null;
   }
+  // reads the list again after the phone wrote it (WiFi sync) WITHOUT dropping what this page added
+  // meanwhile: the file is joined to the list in memory (before, init() replaced it and the song
+  // saved here between the phone's read and its write was lost for good)
+  async function refresh() {
+    try {
+      const d = await (await fetch('/api/youtube', { cache: 'no-store' })).json();
+      if (d && Array.isArray(d.items)) merge(d);
+    } catch {}
+    pendIds = null;
+  }
   const save = () => { pendIds = null; return fetch('/api/youtube', { method: 'PUT', body: JSON.stringify(doc) }).catch(() => {}); };
   const has = v => doc.items.some(i => i.v === v);
 
@@ -2018,7 +2028,7 @@ const YouTube = (() => {
     if (!ok) a._jumping = null;
     return ok;
   }
-  return { search, url: (v, whole) => ytURL(v, '', whole), ahead, importTracks, init, seekGrowing, tracks, remove, merge, doc: () => (doc.items.some(i => i.pend) ? { ...doc, items: doc.items.filter(i => !i.pend) } : doc), // (what syncs: not the songs waiting to be downloaded)
+  return { search, url: (v, whole) => ytURL(v, '', whole), ahead, importTracks, init, seekGrowing, tracks, remove, merge, refresh, doc: () => (doc.items.some(i => i.pend) ? { ...doc, items: doc.items.filter(i => !i.pend) } : doc), // (what syncs: not the songs waiting to be downloaded)
     rawDoc: () => doc, onDownloaded: fn => dlDone.push(fn), setCoverHook: fn => { coverHook = fn; }, dlBusy: id => dlp.has(id), onDl: fn => { dlSubs.push(fn); }, dlProgress: id => (dlp.has(id) ? dlp.get(id) : null), dlBatch: () => (batch ? { list: batch.list, total: batch.total, done: batch.done, pct: batchPct(), ids: batch.ids } : null), save: items => put(items), open, close, deck, repair, radio: ytmRadio, best, playable, listenHere, listen, download, downloadAll, cancelAll, paintDownloads, dlClass, dlPct, dlSlot, inline, parse, whyNot, recover, findSong, play, keep: v => { const i = tmp.find(x => x.v === v); if (i) put([i]); return !!i; }, hasKey: () => !!key() };
 })();
 

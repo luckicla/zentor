@@ -554,7 +554,9 @@ const Sync = (() => {
       setStatus(`Copiando música ${++n} de ${total}…`);
       try {
         const r = await pcFetch('/lan/audio/' + t.id, {}, 120000);
+        if (!r.ok) { failed++; continue; } // (a 404 text must never be saved as a song)
         const b = await r.blob();
+        if (!b.size) { failed++; continue; }
         const u = await fetch('/api/upload?name=' + encodeURIComponent(t.file || (t.title + '.mp3')), { method: 'PUT', body: b });
         if (!u.ok) failed++; else remember(t);
       } catch { failed++; }
@@ -563,7 +565,10 @@ const Sync = (() => {
       if (cancelCopy) break;
       setStatus(`Copiando música ${++n} de ${total}…`);
       try {
-        const b = await (await fetch('/audio/' + t.id)).blob();
+        const ra = await fetch('/audio/' + t.id);
+        if (!ra.ok) { failed++; continue; }
+        const b = await ra.blob();
+        if (!b.size) { failed++; continue; }
         const u = await pcFetch('/lan/upload?name=' + encodeURIComponent(t.file || (t.title + '.mp3')), { method: 'PUT', body: b }, 120000);
         if (!u.ok) failed++; else remember(t);
       } catch { failed++; }
@@ -772,7 +777,7 @@ const Sync = (() => {
         if (s.setVer && s.setVer !== Settings.get().setVer) applyShared(s);
         // the phone sent its sound settings
         if (s.soundVer && s.soundVer !== Settings.get().soundVer) applySound(s);
-        await YouTube.init();
+        await YouTube.refresh();
         await window.ztReload?.();
       }
       lanVer = st.ver;
