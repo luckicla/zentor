@@ -111,7 +111,7 @@ if [ -n "$ELECTRON" ]; then
   chmod 755 desktop/bin/mixup-core
   cp "$APP/Contents/Resources/MixUp.icns" desktop/build/icon.icns
   (cd desktop && rm -rf dist && npm install --no-audit --no-fund && \
-    CSC_IDENTITY_AUTO_DISCOVERY=false npx electron-builder --mac dir --universal --publish never \
+    CSC_IDENTITY_AUTO_DISCOVERY=false npx electron-builder --mac dir --universal --publish never -c.mac.x64ArchFiles="Contents/Resources/core/mixup-core" \
       -c.appId=com.luckicla.mixup -c.extraMetadata.version="$SHORT" -c.extraMetadata.mixupBuild="$BUILD")
   EAPP=$(ls -d desktop/dist/mac-universal/MixUp.app desktop/dist/mac/MixUp.app 2>/dev/null | head -1)
   [ -n "$EAPP" ] || { echo "electron-builder no hizo MixUp.app" >&2; exit 1; }
