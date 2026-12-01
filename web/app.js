@@ -704,20 +704,33 @@ const Fx = (() => {
 function cancelFade(d) {
   clearInterval(d.fadeTimer);
   d.fadeTimer = 0;
+  if (d.fadeTick) { d.removeEventListener('timeupdate', d.fadeTick); d.fadeTick = null; }
   if (d.fadeDone) { const f = d.fadeDone; d.fadeDone = null; f(); }
 }
+// The fade is measured on the real clock and moved by three things, so it ends
+// even when the page's timers are frozen (screen off, WebView in the background):
+// the timer, the element's own timeupdate events (they keep coming while it
+// plays) and the safety net below. Past its time, the level is the final one.
 function fadeDeck(d, target, ms) {
   cancelFade(d);
   if (ms <= 0) { setDeckLevel(d, target); return Promise.resolve(); }
   const from = d.level ?? 1, t0 = performance.now();
+  d.fadeEnd = Date.now() + ms;
   return new Promise(done => {
     d.fadeDone = done;
-    d.fadeTimer = setInterval(() => {
+    const tick = () => {
       const k = Math.min(1, (performance.now() - t0) / ms);
       setDeckLevel(d, from + (target - from) * k);
       if (k >= 1) cancelFade(d);
-    }, 20);
+    };
+    d.fadeTick = tick;
+    d.addEventListener('timeupdate', tick);
+    d.fadeTimer = setInterval(tick, 20);
   });
+}
+// a fade that should be over and isn't (nothing ran its tick): finished now
+function fadeKick(d) {
+  if (d.fadeTimer && d.fadeEnd && Date.now() > d.fadeEnd + 400) { diag('fundido atascado (temporizadores parados): se termina'); d.fadeTick?.(); if (d.fadeTimer) cancelFade(d); }
 }
 function stopDeck(d) {
   cancelFade(d);
@@ -874,6 +887,7 @@ function crossfadeTo(t, startAt, ms) {
   Fx.prepare(nu, t);
   if (startAt) seekOnLoad(nu, startAt);
   setDeckLevel(nu, 0);
+  nu.fadeEnd = Date.now() + 60000; // (the fade starts when it plays; until then it's not stuck)
   audio = nu;
   transitioning = true;
   markStarting();
@@ -2095,6 +2109,14 @@ on('play', () => setPlaying(true));
 // the player starts again: the quick listen in the YouTube search stops
 on('play', () => YouTube.listenHere.stop(false));
 on('playing', () => { if (starting) { starting = false; reportNowPlaying(); } });
+// Every song that starts (also without the DJ): the audio engine awake right away,
+// and a second later the check that it is really heard
+on('playing', () => {
+  const c = Fx.live(); if (c && c.state !== 'running' && !djHeld()) c.resume().catch(() => {});
+  const src = audio.getAttribute('src');
+  clearTimeout(chkT);
+  chkT = setTimeout(() => checkAudible(src), 1000);
+});
 // a YouTube song that finally plays: its retry count starts over
 on('playing', e => { if (e.target === audio && cur()?.yt) cur().ytTries = 0; });
 on('seeked', reportNowPlaying);
@@ -2326,23 +2348,48 @@ setInterval(() => {
 // is touched): the deck that sounds, with nothing mixing or fading, must be at
 // its full level, with its fader open and the audio engine running. Seen twice
 // in a row (so a change in progress is never fought), it's put right
-let silentAt = 0;
-setInterval(() => {
-  const busy = transitioning || djPrep || starting || audio.paused || audio.isYT || !audio.getAttribute('src') || audio.readyState < 3 || audio.fadeTimer || audio.ended;
-  if (busy) { silentAt = 0; return; }
+let silentAt = 0, chkT = 0;
+// why the playing deck is not heard (empty: it is)
+function silentWhy() {
   const fx = Fx.live(), n = Fx.nodes(audio), why = [];
   if ((audio.level ?? 1) < 0.99) why.push('nivel ' + (+audio.level).toFixed(2));
   else if (audio.volume < Math.max(0.001, baseVol) * 0.9) why.push('volumen ' + audio.volume.toFixed(3));
   if (n && n.fader.gain.value < 0.9) why.push('fader ' + n.fader.gain.value.toFixed(2));
   if (fx && fx.state !== 'running' && !djHeld()) why.push('audio ' + fx.state);
-  if (!why.length) { silentAt = 0; return; }
-  if (!silentAt) { silentAt = Date.now(); return; }
-  silentAt = 0;
+  return why;
+}
+function fixSilent(why) {
+  const fx = Fx.live(), n = Fx.nodes(audio);
   diag('suena sin oírse (' + why.join(', ') + '): se restablece');
   console.warn('MixUp: canción sonando en silencio (' + why.join(', ') + '): se restablece');
+  if (audio.fadeTimer) { cancelFade(audio); if (transitioning) { transitioning = false; xfSeq++; const o = otherDeck(); if (o !== audio && !o.paused) stopDeck(o); } }
   setDeckLevel(audio, 1);
   if (n && n.fader.gain.value < 0.9) Fx.neutral(audio, 1);
   if (fx && fx.state !== 'running') fx.resume().catch(() => {});
+}
+// one second after any change of song: the time moves, so it must be heard.
+// If a fade is still on, it only counts once its time has passed
+function checkAudible(src) {
+  if (audio.isYT || audio.paused || audio.getAttribute('src') !== src || djPrep || audio.readyState < 3) return;
+  const fx = Fx.live();
+  if (audio.fadeTimer) { fadeKick(audio); if (audio.fadeTimer) { if (fx && fx.state !== 'running') fx.resume().catch(() => {}); return; } }
+  const t0 = audio.currentTime;
+  setTimeout(() => {
+    if (audio.getAttribute('src') !== src || audio.paused || audio.fadeTimer || djPrep) return;
+    if (audio.currentTime === t0) return;
+    const why = silentWhy();
+    if (why.length) fixSilent(why);
+  }, 400);
+}
+setInterval(() => {
+  fadeKick(audio); fadeKick(otherDeck());
+  const busy = djPrep || starting || audio.paused || audio.isYT || !audio.getAttribute('src') || audio.readyState < 3 || audio.fadeTimer || audio.ended || (transitioning && !(audio.fadeEnd && Date.now() > audio.fadeEnd + 2000));
+  if (busy) { silentAt = 0; return; }
+  const why = silentWhy();
+  if (!why.length) { silentAt = 0; return; }
+  if (!silentAt) { silentAt = Date.now(); return; }
+  silentAt = 0;
+  fixSilent(why);
 }, 1000);
 // paused: the exact second, to disk right away (closing MixUp after a pause
 // brings you back to that very second)
