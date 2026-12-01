@@ -8,7 +8,8 @@
 //   { o: 'local', f, t, a, al?, d?, ad?, cu?, ch?, yv? }  a file of yours (downloaded or copied):
 //        f = fingerprint (Sync.fp: title|artist), cu = the URL of the cover you chose with
 //        «Buscar portada…» (only its reference, never the image), yv = the
-//        YouTube video it came from (downloaded in MixUp) or was matched to
+//        YouTube video it came from (downloaded in MixUp) or was matched to,
+//        dl = 1: it was downloaded in MixUp from that YouTube video (yv is its exact id)
 //   { o: 'yt', v, t, a, d?, al?, ad? }                     a YouTube song
 //   { o: 'sp', v, sp?, t, a, d?, al?, ad? }                a Spotify one (v = its YouTube match)
 //   { o: 'sc', id, u?, t, a, d?, ad? }                      a SoundCloud one
@@ -31,7 +32,7 @@
 
 const DriveCopy = (() => {
   const ANDROID = /MixUpAndroid/.test(navigator.userAgent);
-  const K = { base: 'zt.dcBase', seen: 'zt.dcSeen', pend: 'zt.dcPend', pick: 'zt.cvPick', thumbs: 'zt.dcThumbs', opt: 'zt.dcOpt', miss: 'zt.dcMiss', from: 'zt.dcFrom' };
+  const K = { base: 'zt.dcBase', seen: 'zt.dcSeen', pend: 'zt.dcPend', pick: 'zt.cvPick', thumbs: 'zt.dcThumbs', opt: 'zt.dcOpt', miss: 'zt.dcMiss', from: 'zt.dcFrom', fromId: 'zt.dcFromId' };
   const get = (k, d) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } };
   const put = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch {} };
   const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -44,10 +45,11 @@ const DriveCopy = (() => {
   let picks = get(K.pick, {}) || {};     // fingerprint -> { u: url } | { o: 1 } (own picture) | { h: hash }
   let thumbs = get(K.thumbs, {}) || {};  // fingerprint -> hash of its cover's copy in a cvpack
   let from = get(K.from, {}) || {};      // fingerprint -> the YouTube video it was downloaded from
+  let fromId = get(K.fromId, {}) || {};  // id of the downloaded file on this device -> the YouTube video it came from (the fingerprint can change if its name is read another way)
   let miss = get(K.miss, {}) || {};      // fingerprint -> when YouTube didn't have it
   let opt = get(K.opt, {}) || {};        // { dl: 'wifi'|'data'|'ask', paused }
   const seen = new Set(get(K.seen, []) || []);
-  const saveAll = () => { put(K.pend, pend); put(K.pick, picks); put(K.thumbs, thumbs); put(K.from, from); put(K.miss, miss); put(K.opt, opt); put(K.seen, [...seen].slice(-40000)); };
+  const saveAll = () => { put(K.pend, pend); put(K.pick, picks); put(K.thumbs, thumbs); put(K.from, from); put(K.fromId, fromId); put(K.miss, miss); put(K.opt, opt); put(K.seen, [...seen].slice(-40000)); };
 
   let lastLib = get('zt.dcLast', null); // the counts of the last copy (for the page)
   const listeners = [];
@@ -90,7 +92,8 @@ const DriveCopy = (() => {
     if (!f || f === '|') return null;
     const pk = picks[f] || {};
     const al = tr.album && !/^(álbum desconocido|unknown album|<unknown>)$/i.test(tr.album) ? String(tr.album) : '';
-    return { o: 'local', f, ...base, ...opt1('al', al), ...opt1('cu', pk.u), ...opt1('yv', from[f]) };
+    const yv = from[f] || fromId[tr.id];
+    return { o: 'local', f, ...base, ...opt1('al', al), ...opt1('cu', pk.u), ...opt1('yv', yv), ...(yv && VID.test(yv) ? { dl: 1 } : {}) };
   }
   function mineNow() {
     const spIds = new Map(((YouTube.rawDoc && YouTube.rawDoc().items) || []).filter(i => i && i.sp).map(i => [i.v, i.sp]));
@@ -219,9 +222,12 @@ const DriveCopy = (() => {
         for (const x of found) {
           if (!x) continue;
           const { e, v } = x, id = 'yt-' + v;
+          // (that video is already a song here — or the match of ANOTHER song of the copy —: not
+          // marked as «had here», so the entry stays in the copy. Before, it was marked and left
+          // out of what this device sends: the merge took it for «removed» and it went out of the
+          // copy on every device, and with two songs matched to one video one of them was lost)
+          if (ZT.allTracks().some(tr => tr.id === id && !tr.tmp) || (pend[id] && pend[id].f !== e.f)) { miss[e.f] = Date.now(); continue; }
           seen.add(keyOf(e));
-          // (that video is already a song of this device's YouTube library: it's used as it is)
-          if (ZT.allTracks().some(tr => tr.id === id && !tr.tmp)) continue;
           pend[id] = { f: e.f, t: e.t, a: e.a, ...opt1('al', e.al), ...opt1('d', e.d), ...opt1('ad', e.ad), ...opt1('cu', e.cu), ...opt1('ch', e.ch), at: Date.now() };
           YouTube.save([{ v, title: e.t, artist: e.a || 'Artista desconocido', dur: e.d || x.dur || 0, ...opt1('album', e.al), pend: e.f, ...opt1('addedAt', e.ad ? e.ad * 1000 : 0) }]);
           await coverIn(v, e);
@@ -386,6 +392,7 @@ const DriveCopy = (() => {
     // a song of yours now: it keeps the cover you chose and where it came from
     if (p.cu) picks[p.f] = { u: p.cu }; else if (p.ch) { picks[p.f] = { h: p.ch }; thumbs[p.f] = p.ch; }
     from[p.f] = d.from.slice(3);
+    if (d.to) fromId[d.to] = d.from.slice(3);
     delete pend[d.from];
     fetch('/ytcover/' + d.from.slice(3), { method: 'DELETE' }).catch(() => {});
     saveAll();
@@ -393,7 +400,7 @@ const DriveCopy = (() => {
     setTimeout(tick, 300);
   });
   // another download done in MixUp (a YouTube song of the library): remembered where it came from
-  YouTube.onDownloaded(d => { if (d.ok && d.t && !pend[d.from]) { const f = fp(d.t); if (f && f !== '|') { from[f] = d.from.slice(3); saveAll(); } } });
+  YouTube.onDownloaded(d => { if (d.ok && d.t && !pend[d.from]) { const f = fp(d.t); if (f && f !== '|') { from[f] = d.from.slice(3); if (d.to) fromId[d.to] = d.from.slice(3); saveAll(); } } });
   }
   // (youtube.js loads after this file: hooked once everything is there)
   let hooked = false;

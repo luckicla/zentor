@@ -141,12 +141,30 @@ func (a *gAccount) findFolders() ([]gFile, error) {
 }
 
 func (a *gAccount) listIn(fid string) ([]gFile, error) {
-	var l struct {
-		Files []gFile `json:"files"`
-	}
 	q := "'" + fid + "' in parents and trashed=false"
-	err := a.driveJSON("GET", gDriveAPI+"/files?spaces=drive&pageSize=1000&orderBy=createdTime&fields=files("+gFileFields+")&q="+gq(q), nil, "", &l)
-	return l.Files, err
+	var all []gFile
+	// (every page: Drive gives at most pageSize files and a nextPageToken for the rest;
+	// without following it the files past the first page were never seen)
+	token := ""
+	for page := 0; page < 100; page++ {
+		var l struct {
+			Files         []gFile `json:"files"`
+			NextPageToken string  `json:"nextPageToken"`
+		}
+		u := gDriveAPI + "/files?spaces=drive&pageSize=1000&orderBy=createdTime&fields=nextPageToken,files(" + gFileFields + ")&q=" + gq(q)
+		if token != "" {
+			u += "&pageToken=" + gq(token)
+		}
+		if err := a.driveJSON("GET", u, nil, "", &l); err != nil {
+			return all, err
+		}
+		all = append(all, l.Files...)
+		if l.NextPageToken == "" {
+			break
+		}
+		token = l.NextPageToken
+	}
+	return all, nil
 }
 
 func (a *gAccount) mergeFolders(keep string, others []gFile) {

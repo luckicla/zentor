@@ -70,7 +70,11 @@ const Sync = (() => {
   // it for removed and it went out of the playlist a while later)
   let tmpFps = null;
   const tmpFp = id => {
-    if (!tmpFps) { tmpFps = new Map(); try { for (const t of ZT.allTracks()) if (t.tmp) tmpFps.set(t.id, fp(t)); } catch {} setTimeout(() => { tmpFps = null; }, 0); }
+    // (all the songs here now, not only the temporary ones: a YouTube song added to a playlist
+    // while a sync was talking to Drive stops being «temporary» at once — it's saved — and the
+    // index the sync made before doesn't have it either: it was left out and the merge took it
+    // for removed, so the song vanished from the playlist)
+    if (!tmpFps) { tmpFps = new Map(); try { for (const t of ZT.allTracks()) tmpFps.set(t.id, fp(t)); } catch {} setTimeout(() => { tmpFps = null; }, 0); }
     return tmpFps.get(id) || null;
   };
   const toFp = (ids, ix) => (ids || []).map(id => String(id).startsWith('gone:') ? String(id) : String(id).startsWith('fp:') ? String(id).slice(3) : (ix.byId.get(id) || (ix === lastLocal && (Playlists.known(id)?.fp || tmpFp(id))))).filter(Boolean);
@@ -159,7 +163,28 @@ const Sync = (() => {
       pl = { ...M, liked: m2.liked, lists: m2.lists };
     }
     if (hmoved) hidden = mergeSet(toFp(hid0, ix), toFp(hidNow, ix), M.hidden);
-    return { playlists: { liked: fromFp(pl.liked, ix), lists: pl.lists.map(l => ({ ...l, tracks: fromFp(l.tracks, ix) })) }, hidden: fromFp(hidden, ix), again: moved || hmoved };
+    // songs that appeared here after the index was made (added to a playlist during the sync):
+    // their fingerprint is known (toFp) but the index can't place it, so it would come back as
+    // «fp:…» instead of the song's own id. They keep their id
+    const fresh = new Map();
+    const seenIds = x => [...(x.liked || []), ...(x.lists || []).flatMap(l => l.tracks || [])];
+    if (moved) for (const id of seenIds(now)) {
+      const s = String(id);
+      if (s.startsWith('gone:') || s.startsWith('fp:') || ix.byId.has(id)) continue;
+      const f = toFp([id], ix)[0];
+      if (f && !findFp(f, ix)) fresh.set(f, id);
+    }
+    const back = fps => [...new Set(fromFp(fps, ix).map(id => { const s = String(id); return s.startsWith('fp:') && fresh.has(s.slice(3)) ? fresh.get(s.slice(3)) : id; }))];
+    const out = { liked: back(pl.liked), lists: pl.lists.map(l => ({ ...l, tracks: back(l.tracks) })) };
+    // the safety net: a song put in a playlist/Me gusta meanwhile that can't be read at all
+    // (no fingerprint) is never dropped by the merge: it stays where the person put it
+    if (moved) {
+      const old = new Map((P0.lists || []).map(l => [l.id, l.tracks || []]));
+      const lost = (ids, was, have) => (ids || []).filter(id => !String(id).startsWith('gone:') && !(was || []).includes(id) && !have.includes(id) && !toFp([id], ix)[0]);
+      out.liked = [...out.liked, ...lost(now.liked, P0.liked, out.liked)];
+      out.lists = out.lists.map(l => { const n = (now.lists || []).find(x => x.id === l.id); return n ? { ...l, tracks: [...l.tracks, ...lost(n.tracks, old.get(l.id), l.tracks)] } : l; });
+    }
+    return { playlists: out, hidden: fromFp(hidden, ix), again: moved || hmoved };
   }
   const toSide = (P, ix) => ({
     liked: toFp(P.liked, ix),

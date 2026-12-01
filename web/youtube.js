@@ -540,6 +540,12 @@ const YouTube = (() => {
   function same(r, title, artist) {
     const want = fold(bare(title)), have = fold(r.raw || r.title) + '|' + fold(r.title);
     if (!want || !have.includes(want.length > 40 ? want.slice(0, 40) : want)) return false;
+    // a short title («ir», «no», «sol») is inside almost any other: it has to be the whole title of the
+    // video or a whole piece of it («Artista - ir (audio)»), or another song of the same artist matched
+    if (want.length <= 6) {
+      const pieces = String(r.raw || r.title || '').split(/\s+[-–—|:·]\s+|\s*[([{]\s*|\s*[)\]}]\s*/).map(fold);
+      if (fold(r.title) !== want && !pieces.includes(want)) return false;
+    }
     const fa = fold(String(artist || '').split(/,\s*|\s+&\s+|\s+(?:feat|ft)\.?\s+|\s+x\s+|\s+y\s+/i)[0]);
     if (!fa || /^(youtube|artistadesconocido|unknown)$/.test(fa)) return true;
     return fold((r.raw || '') + ' ' + (r.channel || '') + ' ' + (r.artist || '')).includes(fa);
@@ -1182,6 +1188,11 @@ const YouTube = (() => {
         // Deezer) or, if none is found, the video's picture
         const album = t.album && t.album !== 'YouTube' ? t.album : '';
         if (!ZT.android) await fetch('/api/tags?id=' + encodeURIComponent(got2.id), { method: 'POST', body: JSON.stringify({ title: t.title, artist: t.artist, album }) }).catch(() => {});
+        // (and kept by MixUp whatever the file says: tags can't be written in every format — webm,
+        // the phone — and a file without them is read from its name by guess. The title and artist
+        // the song already had in the library are the ones it keeps; «Intercambiar», by hand, still wins)
+        const keepA = t.artist && !/^(youtube|artista desconocido|<unknown>)$/i.test(String(t.artist).trim()) ? String(t.artist).trim() : '';
+        if (String(t.title || '').trim() && keepA) await fetch('/api/metafix?id=' + encodeURIComponent(got2.id), { method: 'POST', body: JSON.stringify({ title: String(t.title).trim(), artist: keepA }) }).catch(() => {});
         // (a cover chosen by you on another device: that one, not a search)
         let own = false;
         try { own = !!(coverHook && await coverHook(t, got2.id)); } catch {}
