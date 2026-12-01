@@ -600,8 +600,19 @@ final class GoogleAccount {
 
     private JSONArray listIn(String fid) throws GErr {
         String q = "'" + fid + "' in parents and trashed=false";
-        JSONArray l = driveJSON("GET", DRIVE_API + "/files?spaces=drive&pageSize=1000&orderBy=createdTime&fields=files(" + FILE_FIELDS + ")&q=" + enc(q), null, null).optJSONArray("files");
-        return l == null ? new JSONArray() : l;
+        // every page (nextPageToken): without following it the files past the first page were never seen
+        JSONArray all = new JSONArray();
+        String token = "";
+        for (int page = 0; page < 100; page++) {
+            String u = DRIVE_API + "/files?spaces=drive&pageSize=1000&orderBy=createdTime&fields=nextPageToken,files(" + FILE_FIELDS + ")&q=" + enc(q);
+            if (!token.isEmpty()) u += "&pageToken=" + enc(token);
+            JSONObject o = driveJSON("GET", u, null, null);
+            JSONArray l = o.optJSONArray("files");
+            if (l != null) for (int i = 0; i < l.length(); i++) all.put(l.opt(i));
+            token = o.optString("nextPageToken", "");
+            if (token.isEmpty()) break;
+        }
+        return all;
     }
 
     /** l: all the folders, oldest first (keep is the first) */

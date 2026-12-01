@@ -37,6 +37,7 @@ type fakeGoogle struct {
 	metaGets int
 	searches int
 	onCreate func(name string) // (before a file is created: another device's racing create)
+	pageMax  int               // >0: a listing gives at most that many files and a nextPageToken (like Drive's pageSize)
 
 	// the direct sign-in (googlelogin_test.go): the desktop client «did»/«dsec»
 	codes         map[string]fakeCode // authorization code -> what it was given for
@@ -218,7 +219,22 @@ func (g *fakeGoogle) drive(w http.ResponseWriter, r *http.Request) {
 			}
 			out = append(out, g.fileJSON(f))
 		}
-		json.NewEncoder(w).Encode(map[string]any{"files": out})
+		res := map[string]any{}
+		if g.pageMax > 0 {
+			from := 0
+			fmt.Sscan(r.URL.Query().Get("pageToken"), &from)
+			if from > len(out) {
+				from = len(out)
+			}
+			if from+g.pageMax < len(out) {
+				res["nextPageToken"] = fmt.Sprint(from + g.pageMax)
+				out = out[from : from+g.pageMax]
+			} else {
+				out = out[from:]
+			}
+		}
+		res["files"] = out
+		json.NewEncoder(w).Encode(res)
 	case r.Method == "POST" && r.URL.Path == "/drive/v3/files":
 		var m struct {
 			Name    string   `json:"name"`
@@ -745,5 +761,25 @@ func TestGoogleDriveFoldersAndIDs(t *testing.T) {
 	defer g.mu.Unlock()
 	if rw.Code != 200 || string(g.files["e007"].data) != "mine" {
 		t.Fatalf("racing unconditional write: %d %q", rw.Code, g.files["e007"].data)
+	}
+}
+
+// the list of the MixUp folder follows nextPageToken: files past the first page are seen too
+func TestGoogleDriveListFollowsPages(t *testing.T) {
+	g := newFakeGoogle(t)
+	dir := t.TempDir()
+	writeClient(t, dir)
+	s := &server{dataDir: dir}
+	connect(t, s)
+	g.mu.Lock()
+	g.add("e001", "MixUp", "root", gFolderMime, "")
+	for i := 0; i < 25; i++ {
+		g.add(fmt.Sprintf("e1%02d", i), fmt.Sprintf("plcover-%02d", i), "e001", "image/jpeg", "x")
+	}
+	g.pageMax = 10
+	g.mu.Unlock()
+	_, l := call(t, s, "GET", "/api/google/drive", "")
+	if fs, _ := l["files"].([]any); len(fs) != 25 {
+		t.Fatalf("list with pages: %d files, want 25", len(fs))
 	}
 }

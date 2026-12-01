@@ -222,9 +222,12 @@ const DriveCopy = (() => {
         for (const x of found) {
           if (!x) continue;
           const { e, v } = x, id = 'yt-' + v;
+          // (that video is already a song here — or the match of ANOTHER song of the copy —: not
+          // marked as «had here», so the entry stays in the copy. Before, it was marked and left
+          // out of what this device sends: the merge took it for «removed» and it went out of the
+          // copy on every device, and with two songs matched to one video one of them was lost)
+          if (ZT.allTracks().some(tr => tr.id === id && !tr.tmp) || (pend[id] && pend[id].f !== e.f)) { miss[e.f] = Date.now(); continue; }
           seen.add(keyOf(e));
-          // (that video is already a song of this device's YouTube library: it's used as it is)
-          if (ZT.allTracks().some(tr => tr.id === id && !tr.tmp)) continue;
           pend[id] = { f: e.f, t: e.t, a: e.a, ...opt1('al', e.al), ...opt1('d', e.d), ...opt1('ad', e.ad), ...opt1('cu', e.cu), ...opt1('ch', e.ch), at: Date.now() };
           YouTube.save([{ v, title: e.t, artist: e.a || 'Artista desconocido', dur: e.d || x.dur || 0, ...opt1('album', e.al), pend: e.f, ...opt1('addedAt', e.ad ? e.ad * 1000 : 0) }]);
           await coverIn(v, e);
