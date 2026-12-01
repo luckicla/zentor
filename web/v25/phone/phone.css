@@ -308,7 +308,7 @@ html.d25.d25-phone .v25 .sr-band .v-search-big{height:44px}
 html.d25.d25-phone .v25 .sr-band .sr-sug{left:var(--v-s4);right:var(--v-s4);top:calc(100% - var(--v-s3))}
 
 /* ---------------- Ajustes from the left (the button is top-left here) ---------------- */
-html.d25.d25-phone .settings{left:0;right:auto;border-left:0;border-right:1px solid rgba(var(--acid-rgb),.35);transform:translateX(-105%);box-shadow:20px 0 60px rgba(0,0,0,.45)}
+html.d25.d25-phone .settings{left:0;right:auto;border-left:0;border-right:1px solid rgba(var(--acid-rgb),.35);transform:translateX(calc(-100% - 90px));box-shadow:20px 0 60px rgba(0,0,0,.45)}
 html.d25.d25-phone .settings.open{transform:none}
 html.d25.d25-phone.no-shadows .settings{box-shadow:none}
 

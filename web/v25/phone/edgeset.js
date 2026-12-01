@@ -64,7 +64,7 @@
       const el = panel(); if (!el || !drag) return;
       const x = Math.max(0, Math.min(w, p.dx));
       el.style.transition = 'none';
-      el.style.transform = `translate3d(${x - w * 1.05}px,0,0)`;
+      el.style.transform = `translate3d(${x - w - 90}px,0,0)`; // (closed: -100% - 90px, so its shadow never peeks in)
     },
     end: p => {
       if (djSwipe) {
@@ -82,5 +82,14 @@
     },
     cancel: () => { const el = panel(); drag = false; djSwipe = false; if (el) reset(el); },
   });
+  // safety net: a drag whose end never arrived (the touch went to another handler, the app went to the
+  // background…) left Ajustes half out at the left edge; any finger lifted, or the app hidden, settles it
+  const settle = () => setTimeout(() => {
+    if (drag) return;
+    const el = panel();
+    if (el && el.style.transform) reset(el);
+  }, 350);
+  ['touchend', 'touchcancel', 'pointerup', 'pointercancel'].forEach(k => document.addEventListener(k, settle, { capture: true, passive: true }));
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { drag = false; settle(); } });
   window.P25Edge = { zone, dragging: () => drag };
 })();
