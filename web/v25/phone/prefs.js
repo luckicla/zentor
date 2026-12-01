@@ -36,7 +36,6 @@
         <h4 class="p25-set-h">Reproductor</h4>
         ${seg('seek', 'Barra de progreso', [['auto', 'Como en Ajustes'], ['wave', 'Onda'], ['pixel', 'Pixel'], ['bar', 'Barra']], 'También el mini reproductor. «Como en Ajustes»: el estilo de Ajustes → Aspecto → Progreso')}
         ${sw('fullLyrics', 'Tarjeta de la letra', 'La letra en directo, al deslizar hacia abajo')}
-        ${sw('fullVol', 'Volumen', 'Una barra de volumen en el reproductor')}
         <p class="v-hint p25-set-hint">Tocar, tocar dos veces o mantener pulsada la portada: lo que diga In Cover Actions. Deslizar la portada cambia de canción; hacia abajo, se cierra; desde la izquierda, la cola; desde la derecha, el DJ.</p>
         <button type="button" class="v-btn ghost sm p25-set-link" data-go="look">${icon('settings', 16)}<span>${esc(Mix.t('Tema, colores, fondo y letra'))}</span></button>
         <h4 class="p25-set-h adv">Avanzado</h4>

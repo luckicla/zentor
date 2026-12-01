@@ -181,6 +181,10 @@ html.d25-phone .p25-fp-play{width:76px;height:76px;flex:none;-webkit-tap-highlig
 html.d25-phone .p25-fp-play .v-ic{width:34px;height:34px}
 html.d25-phone .p25-fp-vol{display:flex;align-items:center;gap:10px;height:36px;color:var(--v-muted)}
 html.d25-phone .p25-fp-vol .p25-range{flex:1}
+/* plugin «Barra inferior»: the volume and the info line only when it is on and chosen */
+html.d25-phone .p25-fp-info{text-align:center;font-size:12px;line-height:1.3;color:var(--v-muted);opacity:.8;font-variant-numeric:tabular-nums;margin-top:2px}
+html.d25-phone .p25-fp-info:empty,html.d25-phone.no-footinfo .p25-fp-info{display:none}
+html.d25-phone.no-footvol .p25-fp-vol{display:none}
 /* bottom: queue · lyrics · A-B · ⋮ */
 html.d25-phone .p25-fp-foot{display:flex;align-items:center;gap:6px;min-height:52px;margin:0 -8px}
 html.d25-phone .p25-fp-foot .v-ibtn{width:44px;height:44px;opacity:.9}

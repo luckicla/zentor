@@ -67,7 +67,8 @@
           <button type="button" class="v-ibtn p25-fp-pn" data-act="next" aria-label="Siguiente">${icon('next', 34)}</button>
           <button type="button" class="v-ibtn p25-fp-rp" data-act="repeat" aria-label="Repetir"></button>
         </div>
-        <div class="p25-fp-vol" data-noswipe hidden>${icon(ICON_VOL_LOW, 18)}<input type="range" class="v-range p25-range" min="0" max="100" aria-label="Volumen">${icon('volume', 18)}</div>
+        <div class="p25-fp-vol" data-noswipe>${icon(ICON_VOL_LOW, 18)}<input type="range" class="v-range p25-range" min="0" max="100" aria-label="Volumen">${icon('volume', 18)}</div>
+        <div class="p25-fp-info" aria-live="off"></div>
         <div class="p25-fp-foot">
           <button type="button" class="v-ibtn p25-fp-q" data-act="queue" aria-label="Cola">${icon('queue', 22)}</button>
           <button type="button" class="p25-fp-lyr" data-act="lyrics" aria-label="Letra" hidden><span class="p25-fp-lyr-h">${icon('lyrics', 16)}<span>Letra</span></span><span class="p25-fp-lyr-l"></span></button>
@@ -294,13 +295,15 @@
         rp.classList.toggle('on', s.repeat !== 'off');
         rp.dataset.mode = s.repeat;
       }
+      // plugin «Barra inferior»: the info line (same text as Legacy's bottom bar); CSS hides it per the plugin's options
+      const inf = $('.p25-fp-info'), it = [document.getElementById('stLeft')?.textContent, document.getElementById('stRight')?.textContent].filter(x => x && x !== '--').join(' · ');
+      if (inf.textContent !== it) inf.textContent = it;
       if (document.activeElement !== vol) { const v = Math.round(s.volume * 100); if (+vol.value !== v) { vol.value = v; vol.style.setProperty('--p', v + '%'); } }
     }
     function look() {
       if (lyrOff) { lyrOff(); lyrFor = ''; lyrOff = Now25.watchLyrics(lyrPaint); } // («Tarjeta de la letra» may have changed)
       const w = wide();
       fp.classList.toggle('wide', w);
-      $('.p25-fp-vol').hidden = !P25.pref('fullVol');
       abPaint();
       buildSeek();
       if (kind === 'pixel') requestAnimationFrame(() => seek?.refreshColors?.()); // (the theme may have changed)
