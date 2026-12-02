@@ -3,8 +3,9 @@
 // import a playlist from YouTube, Spotify or SoundCloud.
 //
 //   V25.addMenu(anchor?)          the «+» menu: «Canciones de este móvil/PC» · «Importar de [logos]»
-//   V25.importer({ src?, text? }) the importer: pick the source, paste the link (or type a name and pick
-//                                 one of the playlists found), see what comes, and choose where it goes:
+//   V25.importer({ src?, text? }) the importer: paste any link (a song, album, playlist, artist / profile of
+//                                 YouTube, Spotify or SoundCloud: where it's from is recognised by itself) or
+//                                 type a name and pick what's found, see what comes, and choose where it goes:
 //                                 a new playlist (its name, editable), one you already have (Me gusta
 //                                 too: only what's missing is added) or just your music.
 //
@@ -40,34 +41,62 @@
   }
 
   /* ---------------- what a link is ---------------- */
-  // → { src, r } (r: a result of Mix.sources, ready for Mix.sources.load), { src, error } or null (not a link)
+  // Any link of the three, whatever it is: a song, an album, a playlist, an artist / channel / profile.
+  // → { src, r } (r: a result of Mix.sources: a song, or something Mix.sources.load opens), { src, error } or
+  // null (not a link: a name to look for)
+  const getJSON = async (u, signal, bad) => { const res = await fetch(u, { signal }); if (!res.ok) throw new Error((await res.text().catch(() => '')).trim() || bad); return res.json(); };
   async function fromLink(text, signal) {
     const s = String(text || '').trim();
-    const u = (s.match(/(?:https?:\/\/|spotify:)\S+/) || [])[0];
+    const u = (s.match(/(?:https?:\/\/|spotify:)\S+/) || [])[0] || (/^(?:www\.|m\.|music\.)?(?:youtube\.com|youtu\.be|open\.spotify\.com|soundcloud\.com|on\.soundcloud\.com)\//i.test(s) ? 'https://' + s.split(/\s/)[0] : '');
     if (!u) return null;
-    // Spotify: open.spotify.com/(intl-xx/)playlist|album/<id>, spotify:playlist:<id>
-    let m = u.match(/open\.spotify\.com\/(?:intl-[\w-]+\/)?(playlist|album)\/([A-Za-z0-9]{10,})/) || u.match(/^spotify:(playlist|album):([A-Za-z0-9]{10,})/);
-    if (m) return { src: 'spotify', r: { src: 'spotify', type: m[1], key: `sp${m[1]}:${m[2]}`, id: m[2], title: '', artist: '', img: '', url: `https://open.spotify.com/${m[1]}/${m[2]}` } };
-    if (/spotify\.com/.test(u)) return { src: 'spotify', error: t('Ese enlace de Spotify no es de una playlist ni de un álbum') };
-    // YouTube / YouTube Music: …?list=<id> (a mix, RD…, plays as YouTube Music's queue), music.youtube.com/browse/<album>
-    if (/(?:youtube\.com|youtu\.be)\//.test(u)) {
-      m = u.match(/[?&]list=([\w-]{10,})/);
-      if (m) {
-        const id = m[1], mix = /^RD/.test(id);
-        return { src: 'youtube', r: { src: 'youtube', type: 'playlist', key: 'yt:' + id, title: '', artist: '', img: '', playlistId: id, browseId: mix ? '' : 'VL' + id, url: 'https://music.youtube.com/playlist?list=' + id } };
-      }
-      m = u.match(/\/browse\/((?:MPRE|VL)[\w-]+)/);
-      if (m) return { src: 'youtube', r: { src: 'youtube', type: /^MPRE/.test(m[1]) ? 'album' : 'playlist', key: 'yt:' + m[1], title: '', artist: '', img: '', browseId: m[1], playlistId: '', url: 'https://music.youtube.com/browse/' + m[1] } };
-      return { src: 'youtube', error: t('Ese enlace de YouTube no es de una playlist') };
+    // Spotify: open.spotify.com/(intl-xx/)<kind>/<id>, spotify:<kind>:<id>
+    let m = u.match(/open\.spotify\.com\/(?:intl-[\w-]+\/)?(playlist|album|track|artist)\/([A-Za-z0-9]{22})/) || u.match(/^spotify:(playlist|album|track|artist):([A-Za-z0-9]{22})/);
+    if (m) {
+      const [, kind, id] = m, link = `https://open.spotify.com/${kind}/${id}`;
+      if (kind === 'playlist' || kind === 'album') return { src: 'spotify', r: { src: 'spotify', type: kind, key: `sp${kind}:${id}`, id, title: '', artist: '', img: '', url: link } };
+      const j = await getJSON('/api/spinfo?u=' + encodeURIComponent(link), signal, t('Spotify no responde'));
+      if (kind === 'track') return { src: 'spotify', r: { src: 'spotify', type: 'song', key: 'sp:' + id, id, title: j.title || '', artist: j.artist || '', album: '', dur: 0, img: '', url: link } };
+      return { src: 'spotify', r: { src: 'spotify', type: 'artist', key: 'spartist:' + id, id, title: j.title || '', artist: '', img: '', url: link } };
     }
-    // SoundCloud: whatever the link is, SoundCloud says what it is (a set, a profile, a song)
-    if (/soundcloud\.com\//.test(u)) {
-      const res = await fetch('/api/sc/resolve?u=' + encodeURIComponent(u), { signal });
-      if (!res.ok) return { src: 'soundcloud', error: (await res.text().catch(() => '')).trim() || t('SoundCloud no responde') };
-      const j = await res.json();
-      if (j.kind === 'playlist' || j.kind === 'system-playlist') return { src: 'soundcloud', r: { src: 'soundcloud', type: 'playlist', key: 'scpl:' + j.id, id: String(j.id), title: '', artist: '', img: '', url: u } };
-      if (j.kind === 'user') return { src: 'soundcloud', r: { src: 'soundcloud', type: 'profile', key: 'scu:' + j.id, id: String(j.id), title: '', artist: '', img: '', url: u } };
-      return { src: 'soundcloud', error: t('Ese enlace de SoundCloud es de una canción, no de una playlist') };
+    if (/spotify\.(com|link)/.test(u)) return { src: 'spotify', error: t('No reconozco ese enlace de Spotify') };
+    // YouTube / YouTube Music
+    if (/(?:youtube\.com|youtu\.be)\//.test(u)) {
+      const v = (u.match(/[?&]v=([\w-]{11})/) || u.match(/youtu\.be\/([\w-]{11})/) || u.match(/\/(?:shorts|live|embed)\/([\w-]{11})/) || [])[1];
+      const list = (u.match(/[?&]list=([\w-]{10,})/) || [])[1];
+      // a playlist (an automatic mix of a song, RD…, is the song)
+      if (list && !(v && /^RD/.test(list))) {
+        const mix = /^RD/.test(list);
+        return { src: 'youtube', r: { src: 'youtube', type: 'playlist', key: 'yt:' + list, title: '', artist: '', img: '', playlistId: list, browseId: mix ? '' : 'VL' + list, url: 'https://music.youtube.com/playlist?list=' + list } };
+      }
+      if (v) {
+        const j = await getJSON('/api/ytinfo?v=' + v, signal, t('YouTube no responde')).catch(() => ({}));
+        return { src: 'youtube', r: { src: 'youtube', type: 'song', key: 'yt:' + v, v, title: j.title || v, artist: String(j.author || '').replace(/ - Topic$/, ''), album: '', dur: 0, img: `https://i.ytimg.com/vi/${v}/hqdefault.jpg`, url: 'https://music.youtube.com/watch?v=' + v } };
+      }
+      m = u.match(/\/browse\/((?:MPRE|VL|UC)[\w-]+)/);
+      if (m) {
+        const id = m[1], type = /^MPRE/.test(id) ? 'album' : /^UC/.test(id) ? 'artist' : 'playlist';
+        return { src: 'youtube', r: { src: 'youtube', type, key: 'yt:' + id, title: '', artist: '', img: '', browseId: id, playlistId: type === 'playlist' ? id.replace(/^VL/, '') : '', url: 'https://music.youtube.com/browse/' + id } };
+      }
+      m = u.match(/\/channel\/(UC[\w-]{20,})/);
+      if (m) return { src: 'youtube', r: { src: 'youtube', type: 'artist', key: 'yt:' + m[1], title: '', artist: '', img: '', browseId: m[1], url: 'https://music.youtube.com/channel/' + m[1] } };
+      // youtube.com/@name: that artist on YouTube Music
+      m = u.match(/\/@([\w.-]+)/);
+      if (m) {
+        const res = await S().search('youtube', m[1], { type: 'artists', signal });
+        const a = (res.artists || [])[0];
+        if (a) return { src: 'youtube', r: a };
+        return { src: 'youtube', error: t('No encontré ese canal en YouTube Music') };
+      }
+      return { src: 'youtube', error: t('No reconozco ese enlace de YouTube') };
+    }
+    // SoundCloud: whatever the link is, SoundCloud says what it is
+    if (/soundcloud\.(com|app\.goo\.gl)/.test(u)) {
+      const j = await getJSON('/api/sc/resolve?u=' + encodeURIComponent(u), signal, t('SoundCloud no responde'));
+      const id = String(j.id);
+      if (j.kind === 'playlist' || j.kind === 'system-playlist') return { src: 'soundcloud', r: { src: 'soundcloud', type: 'playlist', key: 'scpl:' + id, id, title: j.title || '', artist: j.artist || '', img: j.img || '', url: j.url || u } };
+      if (j.kind === 'user') return { src: 'soundcloud', r: { src: 'soundcloud', type: 'profile', key: 'scu:' + id, id, title: j.title || '', artist: '', img: j.img || '', url: j.url || u } };
+      if (j.kind === 'track') return { src: 'soundcloud', r: { src: 'soundcloud', type: 'song', key: 'sc:' + id, id, title: j.title || '', artist: j.artist || '', album: '', dur: +j.dur || 0, img: j.img || '', url: j.url || u } };
+      return { src: 'soundcloud', error: t('No reconozco ese enlace de SoundCloud') };
     }
     return { src: '', error: t('Ese enlace no es de YouTube, Spotify ni SoundCloud') };
   }
@@ -110,11 +139,11 @@
 
   /* ---------------- the importer ---------------- */
   const HINT = {
-    youtube: 'En YouTube o YouTube Music: la playlist → Compartir → Copiar enlace',
-    spotify: 'En Spotify: la playlist → ⋯ → Compartir → Copiar enlace',
-    soundcloud: 'En SoundCloud: la playlist → Compartir → Copiar enlace',
+    youtube: 'Una canción, un álbum, una playlist o un artista: Compartir → Copiar enlace. Se reconoce solo de dónde es',
+    spotify: 'Una canción, un álbum, una playlist o un artista: ⋯ → Compartir → Copiar enlace. Se reconoce solo de dónde es',
+    soundcloud: 'Una canción, una playlist o un perfil: Compartir → Copiar enlace. Se reconoce solo de dónde es',
   };
-  const PLACE = { youtube: 'Enlace o nombre de una playlist de YouTube', spotify: 'Enlace o nombre de una playlist de Spotify', soundcloud: 'Enlace o nombre de una playlist de SoundCloud' };
+  const PLACE = { youtube: 'Pega un enlace o busca en YouTube', spotify: 'Pega un enlace o busca en Spotify', soundcloud: 'Pega un enlace o busca en SoundCloud' };
   let last = { src: 'youtube', dest: 'new' };
   try { last = { ...last, ...JSON.parse(localStorage.getItem('zt.v25import') || '{}') }; } catch {}
   const remember = () => { try { localStorage.setItem('zt.v25import', JSON.stringify(last)); } catch {} };
@@ -125,12 +154,12 @@
     let dest = last.dest, listId = '', name = '';
     let busy = false, run = 0, ac = null, closed = false, typeT = 0;
 
-    const sh = V25.sheet({ title: t('Importar playlist'), onClose: () => { closed = true; run++; ac?.abort(); }, body: (b, close) => {
+    const sh = V25.sheet({ title: t('Importar música'), onClose: () => { closed = true; run++; ac?.abort(); }, body: (b, close) => {
       b.classList.add('imp');
       b.innerHTML = `
         <div class="imp-src" role="radiogroup" aria-label="${esc(t('De dónde'))}">${SRCS.map(s => `<button type="button" role="radio" class="imp-srcb" data-imp-src="${s}">${S().logo(s, 22)}<span>${esc(S().LABEL[s])}</span></button>`).join('')}</div>
         <form class="imp-in" autocomplete="off">
-          <input class="lv-dlg-in" type="text" inputmode="url" enterkeyhint="go" spellcheck="false" aria-label="${esc(t('Enlace o nombre de la playlist'))}">
+          <input class="lv-dlg-in" type="text" enterkeyhint="search" spellcheck="false" aria-label="${esc(t('Enlace o nombre de la playlist'))}">
           <button type="button" class="v-ibtn imp-paste" data-imp-paste aria-label="${esc(t('Pegar'))}" title="${esc(t('Pegar'))}">${icon(IC.paste, 20)}</button>
         </form>
         <p class="v-hint imp-hint"></p>
@@ -178,19 +207,21 @@
         picked = null; next.hidden = true;
         found.innerHTML = `<div class="imp-card sk"><span class="lv-art imp-cart"></span><span><b></b><small></small></span></div>`;
         try {
-          const p = await S().load(r, { signal: ac.signal });
+          const p = S().isSong(r) ? { name: r.title, img: r.img, sub: r.artist, tracks: [r] } : await S().load(r, { signal: ac.signal });
           if (my !== run) return;
           const tracks = (p.tracks || []).filter(S().isSong);
           if (!tracks.length) { found.innerHTML = `<p class="v-hint imp-err">${esc(t('Esa playlist no tiene canciones que se puedan traer'))}</p>`; return; }
           picked = { r, page: { ...p, tracks } };
           const title = p.name || r.title || t('Playlist');
-          found.innerHTML = `<div class="imp-card">${V25.html.art(p.img || r.img || tracks[0]?.img, 'list', 'lv-art imp-cart')}<span><b>${esc(title)}</b><small>${S().logo(r.src, 14)} ${esc([p.sub, LV.songs(tracks.length)].filter(Boolean).join(' · '))}</small>
+          found.innerHTML = `<div class="imp-card">${V25.html.art(p.img || r.img || tracks[0]?.img, 'list', 'lv-art imp-cart')}<span><b>${esc(title)}</b><small>${S().logo(r.src, 14)} ${esc([t(S().TYPE_LABEL[r.type] || ''), p.sub, S().isSong(r) ? '' : LV.songs(tracks.length)].filter(Boolean).join(' · '))}</small>
               <span class="imp-peek">${tracks.slice(0, 3).map(x => esc(x.title)).join(' · ')}${tracks.length > 3 ? ' …' : ''}</span></span>
             <button type="button" class="v-ibtn" data-imp-clear aria-label="${esc(t('Otra playlist'))}" title="${esc(t('Otra playlist'))}">${icon(IC.x, 18)}</button></div>`;
           name = title; $('.imp-name').value = title;
           // (a playlist of yours with the same name: that's probably where it goes)
           const same = Mix.playlists().find(l => !l.liked && Mix.sources.fold(l.name) === Mix.sources.fold(title));
           if (same) { listId = same.id; if (dest === 'new') dest = 'list'; }
+          // (one song: into a playlist of yours, or your music; a playlist named after it isn't what you want)
+          if (S().isSong(r) && dest === 'new') dest = Mix.playlists().some(l => !l.liked) ? 'list' : 'music';
           paintLists(); paintDest();
           next.hidden = false;
           Mix.haptic?.('tap');
@@ -216,12 +247,14 @@
         if (v.length < 2) { found.innerHTML = ''; return; }
         found.innerHTML = '<div class="imp-res">' + '<div class="imp-row sk"><span class="lv-art"></span><span><b></b><small></small></span></div>'.repeat(3) + '</div>';
         try {
-          const res = await S().search(src, v, { type: 'playlists', signal: ac.signal });
+          // (by name: whatever there is, as the search shows it: playlists and albums first, then artists and songs)
+          const res = await S().search(src, v, { type: 'all', signal: ac.signal });
           if (my !== run) return;
-          const ls = [...(res.playlists || []), ...(src === 'spotify' || src === 'youtube' ? (res.albums || []) : [])].slice(0, 8);
+          const seen = new Set(), ls = [...(res.playlists || []).slice(0, 3), ...(res.albums || []).slice(0, 3), ...(res.artists || []).slice(0, 2), ...(res.songs || []).slice(0, 4)]
+            .filter(x => x && x.key && !seen.has(x.key) && seen.add(x.key)).slice(0, 10);
           results.clear();
           found.innerHTML = ls.length ? `<div class="imp-res">${ls.map(r => { results.set(r.key, r); return `<button type="button" class="imp-row" data-imp-key="${esc(r.key)}">${V25.html.art(r.img, 'list', 'lv-art')}<span><b>${esc(r.title)}</b><small>${esc(S().subline(r))}</small></span></button>`; }).join('')}</div>`
-            : `<p class="v-hint imp-err">${esc(t('No encontré playlists con ese nombre'))}</p>`;
+            : `<p class="v-hint imp-err">${esc(t('No encontré nada con ese nombre'))}</p>`;
         } catch (e) {
           if (my !== run || e?.name === 'AbortError') return;
           found.innerHTML = `<p class="v-hint imp-err">${esc(t('No se pudo buscar (¿hay internet?)'))}</p>`;
@@ -347,6 +380,18 @@
     'Ese enlace no es de YouTube, Spotify ni SoundCloud': ['That link isn\'t from YouTube, Spotify or SoundCloud', 'Aquest enllaç no és de YouTube, Spotify ni SoundCloud'],
     'SoundCloud no responde': ['SoundCloud isn\'t answering', 'SoundCloud no respon'], 'Playlist creada': ['Playlist created', 'Llista creada'], 'Añadidas a': ['Added to', 'Afegides a'],
     'Ya estaban todas en': ['They were all already in', 'Ja hi eren totes a'], 'no encontradas': ['not found', 'no trobades'], 'No se pudo importar': ['Couldn\'t import', 'No s\'ha pogut importar'],
-    'Playlist': ['Playlist', 'Llista'],
+    'Playlist': ['Playlist', 'Llista'], 'Importar música': ['Import music', 'Importar música'],
+    'Pega un enlace o busca en YouTube': ['Paste a link or search YouTube', 'Enganxa un enllaç o cerca a YouTube'],
+    'Pega un enlace o busca en Spotify': ['Paste a link or search Spotify', 'Enganxa un enllaç o cerca a Spotify'],
+    'Pega un enlace o busca en SoundCloud': ['Paste a link or search SoundCloud', 'Enganxa un enllaç o cerca a SoundCloud'],
+    'Una canción, un álbum, una playlist o un artista: Compartir → Copiar enlace. Se reconoce solo de dónde es': ['A song, an album, a playlist or an artist: Share → Copy link. Where it\'s from is recognised by itself', 'Una cançó, un àlbum, una llista o un artista: Comparteix → Copia l\'enllaç. Es reconeix sol d\'on és'],
+    'Una canción, un álbum, una playlist o un artista: ⋯ → Compartir → Copiar enlace. Se reconoce solo de dónde es': ['A song, an album, a playlist or an artist: ⋯ → Share → Copy link. Where it\'s from is recognised by itself', 'Una cançó, un àlbum, una llista o un artista: ⋯ → Comparteix → Copia l\'enllaç. Es reconeix sol d\'on és'],
+    'Una canción, una playlist o un perfil: Compartir → Copiar enlace. Se reconoce solo de dónde es': ['A song, a playlist or a profile: Share → Copy link. Where it\'s from is recognised by itself', 'Una cançó, una llista o un perfil: Comparteix → Copia l\'enllaç. Es reconeix sol d\'on és'],
+    'No reconozco ese enlace de Spotify': ['I don\'t recognise that Spotify link', 'No reconec aquest enllaç de Spotify'],
+    'No reconozco ese enlace de YouTube': ['I don\'t recognise that YouTube link', 'No reconec aquest enllaç de YouTube'],
+    'No reconozco ese enlace de SoundCloud': ['I don\'t recognise that SoundCloud link', 'No reconec aquest enllaç de SoundCloud'],
+    'No encontré ese canal en YouTube Music': ['I couldn\'t find that channel on YouTube Music', 'No he trobat aquest canal a YouTube Music'],
+    'No encontré nada con ese nombre': ['I found nothing with that name', 'No he trobat res amb aquest nom'],
+    'Spotify no responde': ['Spotify isn\'t answering', 'Spotify no respon'], 'YouTube no responde': ['YouTube isn\'t answering', 'YouTube no respon'],
   });
 })();

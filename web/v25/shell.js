@@ -236,6 +236,17 @@ const V25 = (() => {
     requestAnimationFrame(() => w.classList.add('on'));
     return { el: w, body, close };
   }
+  // (the keyboard came up over a sheet: the field being written in stays in sight)
+  // (--kbx: what the sheets have to go up. If Android did make the page smaller — app not drawn under
+  // the bars, adjustResize working — that part is already done: only the rest)
+  let kbBase = innerHeight;
+  const kbFix = () => {
+    const d = document.documentElement, raw = parseFloat(d.style.getPropertyValue('--kb')) || 0;
+    if (!raw) kbBase = innerHeight;
+    d.style.setProperty('--kbx', Math.max(0, raw - Math.max(0, kbBase - innerHeight)) + 'px');
+  };
+  addEventListener('resize', kbFix);
+  addEventListener('ztkb', () => { kbFix(); const a = document.activeElement; if (a && a.closest?.('.v-sheet')) setTimeout(() => a.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 280); });
   // A sheet with a grab handle closes dragging it down (phone): it follows the finger from the handle /
   // title anywhere, or from the body when it's scrolled to the top; let go past a third of its height
   // (or 110 px), or flicked down fast, and it goes; otherwise it springs back. Sliders, text fields,

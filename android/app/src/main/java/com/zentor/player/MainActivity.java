@@ -121,6 +121,32 @@ public class MainActivity extends Activity {
             // keep the page running (and the music playing) when the app isn't visible
             web.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false);
         }
+        // The keyboard. The page is drawn under the system bars (SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN), and
+        // then Android doesn't make the window smaller when the keyboard comes up (adjustResize does
+        // nothing): sheets with a text field (the «+» importer, «Nueva playlist»…) stayed under it. The
+        // page is told how tall it is (--kb, in CSS px, and the «ztkb» event) and lifts them itself.
+        final WebView kbWeb = web;
+        final int[] kbLast = {-1};
+        final Runnable kbCheck = () -> {
+            if (web != kbWeb) return;
+            int kb = 0;
+            if (Build.VERSION.SDK_INT >= 30) {
+                android.view.WindowInsets in = kbWeb.getRootWindowInsets();
+                if (in != null && in.isVisible(android.view.WindowInsets.Type.ime()))
+                    kb = in.getInsets(android.view.WindowInsets.Type.ime()).bottom - in.getInsets(android.view.WindowInsets.Type.navigationBars()).bottom;
+            } else {
+                android.graphics.Rect r = new android.graphics.Rect();
+                kbWeb.getWindowVisibleDisplayFrame(r);
+                int h = kbWeb.getRootView().getHeight(), d = h - r.bottom;
+                kb = d > h * 0.15 ? d : 0;
+            }
+            int css = Math.round(Math.max(0, kb) / kbWeb.getResources().getDisplayMetrics().density);
+            if (css == kbLast[0]) return;
+            kbLast[0] = css;
+            kbWeb.evaluateJavascript("(function(d){d.style.setProperty('--kb','" + css + "px');d.classList.toggle('kb-up'," + (css > 0) + ");window.dispatchEvent(new Event('ztkb'))})(document.documentElement)", null);
+        };
+        web.getViewTreeObserver().addOnGlobalLayoutListener(kbCheck::run);
+        if (Build.VERSION.SDK_INT >= 30) web.setOnApplyWindowInsetsListener((v, ins) -> { v.post(kbCheck); return v.onApplyWindowInsets(ins); });
         web.setWebViewClient(new WebViewClient() {
             // Android closed the page's renderer (low memory): load it again
             // instead of leaving a dead screen

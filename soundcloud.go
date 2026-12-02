@@ -990,17 +990,31 @@ func (s *server) scResolve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var v struct {
-		Kind string `json:"kind"`
-		ID   int64  `json:"id"`
+		Kind     string `json:"kind"`
+		ID       int64  `json:"id"`
+		Title    string `json:"title"`
+		Username string `json:"username"`
+		Artwork  string `json:"artwork_url"`
+		Duration int64  `json:"duration"`
+		Link     string `json:"permalink_url"`
+		User     struct {
+			Username string `json:"username"`
+		} `json:"user"`
 	}
 	if err := s.scClient().apiJSON("/resolve", url.Values{"url": {u}}, &v); err != nil || v.ID == 0 {
 		logf("soundcloud: resolver enlace: %v", err)
 		http.Error(w, "SoundCloud no encuentra ese enlace", http.StatusBadGateway)
 		return
 	}
+	// (a song: what it is, to bring it as it is; a set or a profile: only the id, they're opened after)
+	title, by := v.Title, v.User.Username
+	if v.Kind == "user" {
+		title, by = v.Username, ""
+	}
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
-	json.NewEncoder(w).Encode(map[string]any{"kind": v.Kind, "id": strconv.FormatInt(v.ID, 10)})
+	json.NewEncoder(w).Encode(map[string]any{"kind": v.Kind, "id": strconv.FormatInt(v.ID, 10), "title": title, "artist": by,
+		"img": strings.Replace(v.Artwork, "-large.", "-t500x500.", 1), "dur": v.Duration / 1000, "url": v.Link})
 }
 
 // /api/sc/playlist?id= and /api/sc/user?id=: a set / a profile with its tracks

@@ -555,7 +555,7 @@ class LocalServer {
     // ---- YouTube / Spotify links (titles; the audio itself: YtAudio) ----
 
     private static final java.util.regex.Pattern YT_ID = java.util.regex.Pattern.compile("[A-Za-z0-9_-]{11}");
-    private static final java.util.regex.Pattern SP_TRACK = java.util.regex.Pattern.compile("^https://open\\.spotify\\.com/(?:intl-[a-z-]+/)?track/([A-Za-z0-9]{22})");
+    private static final java.util.regex.Pattern SP_TRACK = java.util.regex.Pattern.compile("^https://open\\.spotify\\.com/(?:intl-[a-z-]+/)?(track|artist)/([A-Za-z0-9]{22})");
     private static final java.util.regex.Pattern OG = java.util.regex.Pattern.compile("<meta[^>]+(?:property|name)=\"(og:title|og:description|music:musician_description)\"[^>]+content=\"([^\"]*)\"");
 
     private static String param(Request r, String key) throws IOException {
@@ -853,7 +853,13 @@ class LocalServer {
                 String u = param(r, "u").trim();
                 if (u.length() > 400 || !u.matches("^https?://(?:www\\.|m\\.|on\\.)?soundcloud\\.com/\\S+$")) { send(out, 400, "text/plain; charset=utf-8", "Eso no es un enlace de SoundCloud".getBytes(StandardCharsets.UTF_8)); return; }
                 org.json.JSONObject j = new org.json.JSONObject(SoundCloud.api("/resolve", "url=" + java.net.URLEncoder.encode(u, "UTF-8")));
-                body = new org.json.JSONObject().put("kind", j.optString("kind")).put("id", String.valueOf(j.optLong("id"))).toString();
+                // (a song: what it is, to bring it as it is; a set or a profile: only the id, they're opened after)
+                boolean user = "user".equals(j.optString("kind"));
+                org.json.JSONObject us = j.optJSONObject("user");
+                String art = j.optString("artwork_url", ""); if (art.equals("null")) art = "";
+                body = new org.json.JSONObject().put("kind", j.optString("kind")).put("id", String.valueOf(j.optLong("id")))
+                        .put("title", user ? j.optString("username") : j.optString("title")).put("artist", user || us == null ? "" : us.optString("username"))
+                        .put("img", art.replace("-large.", "-t500x500.")).put("dur", j.optLong("duration") / 1000).put("url", j.optString("permalink_url")).toString();
             } else {
                 String id = param(r, "id");
                 if (!SoundCloud.TRACK_ID.matcher(id).matches()) { send(out, 400, "text/plain", new byte[0]); return; }
@@ -871,7 +877,8 @@ class LocalServer {
         if (l.find()) { spList(out, l.group(1), l.group(2)); return; }
         java.util.regex.Matcher m = SP_TRACK.matcher(param(r, "u"));
         if (!m.find()) { send(out, 400, "text/plain; charset=utf-8", "Eso no es un enlace de una canción de Spotify".getBytes(StandardCharsets.UTF_8)); return; }
-        String u = "https://open.spotify.com/track/" + m.group(1);
+        // (an artist's link too: its name, to open that artist; «kind» says which it was)
+        String kind = m.group(1), u = "https://open.spotify.com/" + kind + "/" + m.group(2);
         String title = "", artist = "";
         String page = fetch(u);
         if (page != null) {
@@ -886,8 +893,10 @@ class LocalServer {
         if (title.isEmpty()) {
             try { title = new org.json.JSONObject(fetch("https://open.spotify.com/oembed?url=" + java.net.URLEncoder.encode(u, "UTF-8"))).optString("title"); } catch (Exception ignored) {}
         }
-        if (title.isEmpty()) { send(out, 404, "text/plain; charset=utf-8", "No se pudo leer la canción de Spotify".getBytes(StandardCharsets.UTF_8)); return; }
-        sendInfo(out, title, artist);
+        if (title.isEmpty()) { send(out, 404, "text/plain; charset=utf-8", "No se pudo leer ese enlace de Spotify".getBytes(StandardCharsets.UTF_8)); return; }
+        if (kind.equals("artist")) artist = "";
+        try { send(out, 200, "application/json; charset=utf-8", new org.json.JSONObject().put("title", title).put("artist", artist).put("kind", kind).toString().getBytes(StandardCharsets.UTF_8)); }
+        catch (org.json.JSONException e) { sendInfo(out, title, artist); }
     }
 
     /** POST {ids}: deletes the files Android lets MixUp delete (the ones it saved itself). */

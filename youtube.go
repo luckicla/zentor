@@ -59,7 +59,7 @@ func jsonString(s string) string {
 // /api/spinfo?u=<Spotify track link>: the song's title and artist, read from
 // the public page (no account), so MixUp can find it locally or on YouTube.
 var (
-	spotifyTrack = regexp.MustCompile(`^https://open\.spotify\.com/(?:intl-[a-z-]+/)?track/([A-Za-z0-9]{22})`)
+	spotifyTrack = regexp.MustCompile(`^https://open\.spotify\.com/(?:intl-[a-z-]+/)?(track|artist)/([A-Za-z0-9]{22})`)
 	spotifyList  = regexp.MustCompile(`^https://open\.spotify\.com/(?:intl-[a-z-]+/)?(playlist|album)/([A-Za-z0-9]{22})`)
 	nextData     = regexp.MustCompile(`(?s)<script id="__NEXT_DATA__" type="application/json">(.*?)</script>`)
 	ogMeta       = regexp.MustCompile(`<meta[^>]+(?:property|name)="(og:title|og:description|music:musician_description)"[^>]+content="([^"]*)"`)
@@ -81,21 +81,26 @@ func (s *server) spInfo(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Eso no es un enlace de una canción de Spotify", http.StatusBadRequest)
 		return
 	}
-	title, artist := spotifyMeta("https://open.spotify.com/track/" + m[1])
+	// (an artist's link too: its name, to open that artist; «kind» says which it was)
+	link := "https://open.spotify.com/" + m[1] + "/" + m[2]
+	title, artist := spotifyMeta(link)
+	if m[1] == "artist" {
+		artist = ""
+	}
 	if title == "" {
 		var o struct {
 			Title string `json:"title"`
 		}
-		if getJSON("https://open.spotify.com/oembed?url="+url.QueryEscape("https://open.spotify.com/track/"+m[1]), &o) == nil {
+		if getJSON("https://open.spotify.com/oembed?url="+url.QueryEscape(link), &o) == nil {
 			title = o.Title
 		}
 	}
 	if title == "" {
-		http.Error(w, "No se pudo leer la canción de Spotify", http.StatusNotFound)
+		http.Error(w, "No se pudo leer ese enlace de Spotify", http.StatusNotFound)
 		return
 	}
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.Write([]byte(`{"title":` + jsonString(title) + `,"artist":` + jsonString(artist) + `}`))
+	w.Write([]byte(`{"title":` + jsonString(title) + `,"artist":` + jsonString(artist) + `,"kind":` + jsonString(m[1]) + `}`))
 }
 
 func spotifyMeta(u string) (title, artist string) {

@@ -174,6 +174,10 @@ html.d25 .v-sheet-wrap{position:absolute;inset:0;display:flex;align-items:flex-e
 html.d25 .v-sheet-wrap.on{background:rgba(0,0,0,.5)}
 html.d25 .v-sheet{width:100%;max-width:560px;max-height:85vh;overflow-y:auto;padding:var(--v-s2) var(--v-s4) calc(var(--v-s5) + var(--v-safe-b));border-radius:var(--v-r-l) var(--v-r-l) 0 0;background:var(--ink2,var(--v-bg));box-shadow:var(--v-shadow);transform:translateY(100%);transition:transform var(--v-mid) var(--v-ease)}
 html.d25 .v-sheet-wrap.on .v-sheet{transform:none}
+/* phone keyboard up (--kb, from the app: MainActivity): the sheet goes up above it */
+html.d25-phone .v-sheet-wrap{padding-bottom:var(--kbx,0px);transition:background var(--v-mid),padding-bottom var(--v-mid) var(--v-ease)}
+html.d25-phone .v-sheet{max-height:calc(85vh - var(--kbx,0px))}
+html.d25-phone.kb-up .v-sheet{max-height:calc(100vh - var(--kbx,0px) - var(--v-safe-t) - 8px);padding-bottom:var(--v-s4)}
 html.d25 .v-sheet-grab{width:40px;height:4px;margin:4px auto var(--v-s3);border-radius:4px;background:var(--v-surface-3)}
 html.d25 .v-sheet-title{margin:0 0 var(--v-s3);font-size:var(--v-t-l)}
 html.d25-pc .v-sheet-wrap{align-items:center}
