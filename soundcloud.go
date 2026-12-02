@@ -978,6 +978,31 @@ func (s *server) scSearch(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(res)
 }
 
+// scLink: a SoundCloud address pasted by hand (soundcloud.com, m., on. short links)
+var scLink = regexp.MustCompile(`^https?://(?:www\.|m\.|on\.)?soundcloud\.com/[^\s]+$`)
+
+// /api/sc/resolve?u=<a soundcloud.com link>: what it is and its id
+// ({"kind":"playlist"|"user"|"track","id":n}), to import a set pasted as a link
+func (s *server) scResolve(w http.ResponseWriter, r *http.Request) {
+	u := strings.TrimSpace(r.URL.Query().Get("u"))
+	if len(u) > 400 || !scLink.MatchString(u) {
+		http.Error(w, "Eso no es un enlace de SoundCloud", http.StatusBadRequest)
+		return
+	}
+	var v struct {
+		Kind string `json:"kind"`
+		ID   int64  `json:"id"`
+	}
+	if err := s.scClient().apiJSON("/resolve", url.Values{"url": {u}}, &v); err != nil || v.ID == 0 {
+		logf("soundcloud: resolver enlace: %v", err)
+		http.Error(w, "SoundCloud no encuentra ese enlace", http.StatusBadGateway)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	json.NewEncoder(w).Encode(map[string]any{"kind": v.Kind, "id": strconv.FormatInt(v.ID, 10)})
+}
+
 // /api/sc/playlist?id= and /api/sc/user?id=: a set / a profile with its tracks
 func (s *server) scOpen(w http.ResponseWriter, r *http.Request) {
 	id := r.URL.Query().Get("id")

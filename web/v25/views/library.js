@@ -196,7 +196,7 @@
           const k = a.dataset.act;
           if (k === 'play' && items.length) playFrom(items[0].id);
           else if (k === 'shuffle') LV.shufflePlay(playFrom, items);
-          else if (k === 'add') Mix.addLocalFiles();
+          else if (k === 'add') V25.addMenu ? V25.addMenu(a) : Mix.addLocalFiles();
           return;
         }
         if (e.target.closest('[data-create]')) { create(); return; }

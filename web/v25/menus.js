@@ -7,7 +7,7 @@
 //   V25.playlistMenu(id, anchor?)                      a playlist (rename, cover, delete…)
 //   V25.addToPlaylist(tracks, anchor?)                 «Añadir a una playlist»
 //   V25.ytMenu(result, anchor?, { list, index, name }) a YouTube result (play, next, queue, save)
-//   V25.popMenu(items, anchor?, { head })              any menu: [{ label, icon, run, danger, hint, sub: [..] | () => [..] }]
+//   V25.popMenu(items, anchor?, { head })              any menu: [{ label, icon, run, danger, hint, after (html after the label), sub: [..] | () => [..] }]
 //   V25.confirm({ title, text, ok, danger }) → Promise<bool>;  V25.prompt({ title, value, ok, placeholder }) → Promise<string|null>
 //   V25.newPlaylist(tracks?) → Promise<playlist|null>
 // Long-press (finger) / right click (mouse) on any element with data-track inside the 2.5 interface opens
@@ -46,7 +46,7 @@
   }
 
   /* ---------------- the menu (sheet on the phone, popover on the PC) ---------------- */
-  const itemsHTML = items => items.map((it, i) => it.sep ? '<hr class="lv-sep">' : `<button type="button" class="lv-mi${it.danger ? ' danger' : ''}${it.on ? ' on' : ''}" data-i="${i}"${it.plugin ? ` data-plugin="${esc(it.plugin)}"` : ''}>${icon(ic(it.icon || 'open'), 20)}<span>${esc(t(it.label))}</span>${it.hint ? `<small>${esc(t(it.hint))}</small>` : ''}${it.sub ? `<i class="lv-mi-sub">${icon('open', 16)}</i>` : ''}</button>`).join('');
+  const itemsHTML = items => items.map((it, i) => it.sep ? '<hr class="lv-sep">' : `<button type="button" class="lv-mi${it.danger ? ' danger' : ''}${it.on ? ' on' : ''}" data-i="${i}"${it.plugin ? ` data-plugin="${esc(it.plugin)}"` : ''}>${icon(ic(it.icon || 'open'), 20)}<span>${esc(t(it.label))}${it.after ? ' ' + it.after : ''}</span>${it.hint ? `<small>${esc(t(it.hint))}</small>` : ''}${it.sub ? `<i class="lv-mi-sub">${icon('open', 16)}</i>` : ''}</button>`).join('');
   const headHTML = h => h ? `<div class="lv-mhead">${h.art || ''}<span><b>${esc(h.title || '')}</b>${h.sub ? `<small>${esc(h.sub)}</small>` : ''}</span></div>` : '';
   let openPop = null;
   function popMenu(items, anchor, o = {}) {

@@ -18,7 +18,7 @@
           <div class="p25-mini-track" role="button" tabindex="0" aria-label="Abrir el reproductor">
             <span class="p25-mini-art"></span>
             <span class="p25-mini-tx"><b class="p25-mq"><span></span></b><small class="p25-mq"><span></span></small></span>
-            <span class="p25-mini-dj" data-plugin="dj" hidden aria-label="Modo DJ activado"><i aria-hidden="true"></i>DJ</span>
+            <span class="p25-mini-dj" data-plugin="dj" hidden aria-label="Modo DJ activado">${icon('dj', 12)}DJ</span>
           </div>
           <div class="p25-mini-ctrls">
             <button type="button" class="v-ibtn p25-mini-prev" data-act="prev" aria-label="Anterior">${icon('prev', 20)}</button>

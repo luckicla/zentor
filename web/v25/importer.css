@@ -1,0 +1,84 @@
+/* «+» → «Importar de» (importer.js). Everything from the 2.5 tokens: the corners follow «Esquinas» /
+   «Curva de las esquinas» (--v-r-s, --v-r, --v-r-l, --v-r-pill), the colour is the accent, surfaces and
+   lines are the same as the menus and dialogs (.lv-mi, .lv-dlg-in, .v-btn). */
+
+/* the logos after «Importar de» in the «+» menu */
+html.d25 .imp-logos{display:inline-flex;align-items:center;gap:6px;margin-left:6px;vertical-align:middle}
+html.d25 .imp-logos .src-logo{flex:none;display:block}
+
+/* the sheet / dialog */
+html.d25 .v-sheet.imp-sheet{max-width:520px}
+html.d25-pc .v-sheet.imp-sheet{width:min(520px,calc(100vw - 48px));max-height:min(760px,calc(100vh - 48px))}
+html.d25-pc .v-sheet.imp-sheet .v-sheet-title{cursor:grab;-webkit-user-select:none;user-select:none;touch-action:none}
+html.d25-pc .v-sheet.imp-sheet.moving{transition:none}
+html.d25-pc .v-sheet.imp-sheet.moving .v-sheet-title{cursor:grabbing}
+html.d25 .imp{display:flex;flex-direction:column;gap:var(--v-s3)}
+
+/* where from: three big buttons with their logos */
+html.d25 .imp-src{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--v-s2)}
+html.d25 .imp-srcb{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-height:72px;padding:var(--v-s2);border-radius:var(--v-r);border:1px solid var(--v-line);background:var(--v-surface);font-size:var(--v-t-s);font-weight:700;color:var(--v-muted);transition:background var(--v-fast),border-color var(--v-fast),color var(--v-fast),transform var(--v-fast)}
+html.d25 .imp-srcb .src-logo{transition:transform var(--v-mid) var(--v-ease)}
+html.d25 .imp-srcb:hover{background:var(--v-surface-2)}
+html.d25 .imp-srcb:active{transform:scale(.97)}
+html.d25 .imp-srcb.on{color:var(--v-fg);border-color:var(--v-accent);background:rgba(var(--v-accent-rgb),.12);box-shadow:inset 0 0 0 1px var(--v-accent)}
+html.d25 .imp-srcb.on .src-logo{transform:scale(1.12)}
+
+/* the link / name */
+html.d25 .imp-in{position:relative;display:flex;align-items:center}
+html.d25 .imp-in .lv-dlg-in{padding-right:52px}
+html.d25 .imp-paste{position:absolute;right:4px;top:4px}
+html.d25 .imp-hint{margin:-4px 2px 0;font-size:var(--v-t-xs);color:var(--v-muted);line-height:1.4}
+html.d25 .imp-err{margin:0;padding:var(--v-s3);border-radius:var(--v-r-s);background:var(--v-surface);color:var(--v-muted)}
+
+/* playlists found by name, and the chosen one */
+html.d25 .imp-res{display:flex;flex-direction:column;gap:2px;max-height:300px;overflow-y:auto}
+html.d25 .imp-row,html.d25 .imp-card{display:flex;align-items:center;gap:var(--v-s3);width:100%;min-height:60px;padding:6px var(--v-s2);border-radius:var(--v-r-s);text-align:left}
+html.d25 .imp-row:hover{background:var(--v-surface)}
+html.d25 .imp-row .lv-art{width:48px;height:48px;flex:none;border-radius:var(--v-r-s)}
+html.d25 :is(.imp-row,.imp-card) > span{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+html.d25 :is(.imp-row,.imp-card) b,html.d25 :is(.imp-row,.imp-card) small,html.d25 .imp-peek{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+html.d25 :is(.imp-row,.imp-card) small{display:flex;align-items:center;gap:6px;color:var(--v-muted);font-size:var(--v-t-s)}
+html.d25 .imp-card{padding:var(--v-s3);background:var(--v-surface);border:1px solid var(--v-line);border-radius:var(--v-r);animation:impIn var(--v-mid) var(--v-ease)}
+html.d25 .imp-card .imp-cart{width:64px;height:64px;flex:none;border-radius:var(--v-r-s)}
+html.d25 .imp-peek{font-size:var(--v-t-xs);color:var(--v-muted);opacity:.8}
+html.d25 :is(.imp-row,.imp-card).sk b,html.d25 :is(.imp-row,.imp-card).sk small{display:block;height:12px;width:60%;border-radius:6px;background:var(--v-surface-2)}
+html.d25 :is(.imp-row,.imp-card).sk small{width:35%}
+html.d25 :is(.imp-row,.imp-card).sk .lv-art{background:var(--v-surface-2)}
+
+/* where it goes: three options; the chosen one opens what it needs */
+html.d25 .imp-next{display:flex;flex-direction:column;gap:var(--v-s2);animation:impIn var(--v-mid) var(--v-ease)}
+html.d25 .imp-h{margin:var(--v-s1) 2px 0;font-size:var(--v-t-s);font-weight:800;color:var(--v-muted);text-transform:uppercase;letter-spacing:.04em}
+html.d25 .imp-dest{display:flex;flex-direction:column;gap:var(--v-s2)}
+html.d25 .imp-opt{display:flex;align-items:center;gap:var(--v-s3);width:100%;min-height:60px;padding:var(--v-s2) var(--v-s3);border-radius:var(--v-r);border:1px solid var(--v-line);background:var(--v-surface);text-align:left;transition:background var(--v-fast),border-color var(--v-fast)}
+html.d25 .imp-opt > .v-ic{flex:none;color:var(--v-muted)}
+html.d25 .imp-opt > span{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+html.d25 .imp-opt small{color:var(--v-muted);font-size:var(--v-t-s)}
+html.d25 .imp-opt:hover{background:var(--v-surface-2)}
+html.d25 .imp-opt.on{border-color:var(--v-accent);background:rgba(var(--v-accent-rgb),.1)}
+html.d25 .imp-opt.on > .v-ic{color:var(--v-accent)}
+html.d25 .imp-dot{flex:none;display:grid;place-items:center;width:20px;height:20px;border-radius:50%;border:2px solid var(--v-surface-3);transition:border-color var(--v-fast)}
+html.d25 .imp-dot::after{content:"";width:10px;height:10px;border-radius:50%;background:var(--v-accent);transform:scale(0);transition:transform var(--v-fast) var(--v-ease)}
+html.d25 .imp-opt.on .imp-dot{border-color:var(--v-accent)}
+html.d25 .imp-opt.on .imp-dot::after{transform:none}
+html.d25 .imp-more{display:none;padding:0 2px var(--v-s1)}
+html.d25 .imp-more.on{display:block;animation:impIn var(--v-mid) var(--v-ease)}
+
+/* your playlists, side by side (they scroll sideways) */
+html.d25 .imp-lists{display:flex;gap:var(--v-s2);overflow-x:auto;padding:2px 2px var(--v-s2);scroll-snap-type:x proximity;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain}
+html.d25 .imp-pl{position:relative;flex:none;width:104px;display:flex;flex-direction:column;gap:4px;padding:6px;border-radius:var(--v-r);text-align:left;scroll-snap-align:start;transition:background var(--v-fast)}
+html.d25 .imp-pl:hover{background:var(--v-surface)}
+html.d25 .imp-pl .imp-plart{width:92px;height:92px;border-radius:var(--v-r-s);transition:box-shadow var(--v-fast),transform var(--v-fast)}
+html.d25 .imp-pl b,html.d25 .imp-pl small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:var(--v-t-s)}
+html.d25 .imp-pl small{color:var(--v-muted);font-size:var(--v-t-xs)}
+html.d25 .imp-pl.on .imp-plart{box-shadow:0 0 0 2px var(--v-accent);transform:scale(.96)}
+html.d25 .imp-tick{position:absolute;top:10px;right:10px;display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--v-accent);color:var(--v-on-accent);opacity:0;transform:scale(.6);transition:opacity var(--v-fast),transform var(--v-fast) var(--v-ease)}
+html.d25 .imp-pl.on .imp-tick{opacity:1;transform:none}
+
+/* importing: a bar, and the rest still */
+html.d25 .imp-bar{height:6px;border-radius:var(--v-r-pill);background:var(--v-surface-2);overflow:hidden}
+html.d25 .imp-bar i{display:block;height:100%;width:2%;border-radius:inherit;background:var(--v-accent);transition:width var(--v-mid) var(--v-ease)}
+html.d25 .imp.busy :is(.imp-src,.imp-in,.imp-dest,.imp-card .v-ibtn){pointer-events:none;opacity:.55}
+html.d25 .imp .v-btn:disabled{opacity:.45;pointer-events:none}
+
+@keyframes impIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+html.d25.reduce-motion :is(.imp-card,.imp-next,.imp-more.on){animation:none}

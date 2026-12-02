@@ -243,7 +243,7 @@ class LocalServer {
             byte[] img = SoundCloud.TRACK_ID.matcher(id).matches() ? ServerGuard.within(slow, 8000, o -> { byte[] b = SoundCloud.cover(Long.parseLong(id), dataDir); if (b != null) o.write(b); }) : null;
             if (img == null || img.length == 0) send(out, 404, "text/plain", new byte[0]);
             else send(out, 200, sniff(img), img);
-        } else if (path.equals("/api/sc/search") || path.equals("/api/sc/playlist") || path.equals("/api/sc/user")) {
+        } else if (path.equals("/api/sc/search") || path.equals("/api/sc/playlist") || path.equals("/api/sc/user") || path.equals("/api/sc/resolve")) {
             scAPI(r, out, path);
         } else if (path.equals("/api/spsearch")) {
             try {
@@ -848,6 +848,12 @@ class LocalServer {
                 String q = param(r, "q").trim();
                 if (q.isEmpty() || q.length() > 200) { send(out, 400, "text/plain", new byte[0]); return; }
                 body = "all".equals(param(r, "kind")) ? SoundCloud.searchAll(q, parseInt(param(r, "n"))).toString() : SoundCloud.search(q, parseInt(param(r, "n"))).toString();
+            } else if (path.endsWith("/resolve")) {
+                // a SoundCloud link pasted by hand: what it is and its id (to import a set)
+                String u = param(r, "u").trim();
+                if (u.length() > 400 || !u.matches("^https?://(?:www\\.|m\\.|on\\.)?soundcloud\\.com/\\S+$")) { send(out, 400, "text/plain; charset=utf-8", "Eso no es un enlace de SoundCloud".getBytes(StandardCharsets.UTF_8)); return; }
+                org.json.JSONObject j = new org.json.JSONObject(SoundCloud.api("/resolve", "url=" + java.net.URLEncoder.encode(u, "UTF-8")));
+                body = new org.json.JSONObject().put("kind", j.optString("kind")).put("id", String.valueOf(j.optLong("id"))).toString();
             } else {
                 String id = param(r, "id");
                 if (!SoundCloud.TRACK_ID.matcher(id).matches()) { send(out, 400, "text/plain", new byte[0]); return; }

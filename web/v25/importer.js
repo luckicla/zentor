@@ -1,0 +1,352 @@
+'use strict';
+// «+» (the phone's bottom bar, the PC's sidebar, an empty library): add songs of this device, or
+// import a playlist from YouTube, Spotify or SoundCloud.
+//
+//   V25.addMenu(anchor?)          the «+» menu: «Canciones de este móvil/PC» · «Importar de [logos]»
+//   V25.importer({ src?, text? }) the importer: pick the source, paste the link (or type a name and pick
+//                                 one of the playlists found), see what comes, and choose where it goes:
+//                                 a new playlist (its name, editable), one you already have (Me gusta
+//                                 too: only what's missing is added) or just your music.
+//
+// A bottom sheet on the phone (drag it down to close), a dialog on the PC that can be moved by its top.
+// The songs are saved in your music as with «Guardar todo» (Mix.sources): YouTube and SoundCloud at once,
+// Spotify found on YouTube one by one (a bar shows how it goes; closing the sheet stops it).
+(() => {
+  if (typeof V25 === 'undefined' || typeof Mix === 'undefined') return;
+  const { icon, esc } = V25;
+  const t = s => Mix.t(s);
+  const S = () => Mix.sources;
+  const SRCS = ['youtube', 'spotify', 'soundcloud'];
+  const isPC = () => V25.formFactor() === 'pc';
+  const IC = {
+    folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M12 10v6M9 13h6"/>',
+    import: '<path d="M12 3v12M7 10l5 5 5-5"/><path d="M5 21h14"/>',
+    paste: '<rect x="6" y="4" width="12" height="17" rx="2"/><path d="M9 4V3h6v1"/><path d="M9 10h6M9 14h6M9 18h3"/>',
+    newList: '<path d="M4 6h12M4 12h12M4 18h7"/><path d="M18 14v7M14.5 17.5h7"/>',
+    toList: '<path d="M4 6h16M4 12h16M4 18h9"/><path d="M15 18l2.5 2.5L22 16"/>',
+    music: '<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>',
+    check: '<path d="M5 12.5l4.5 4.5L19 7"/>',
+    x: '<path d="M6 6l12 12M18 6L6 18"/>',
+  };
+  const logos = (px = 16) => `<span class="imp-logos">${SRCS.map(s => S().logo(s, px)).join('')}</span>`;
+
+  /* ---------------- the «+» ---------------- */
+  function addMenu(anchor) {
+    Mix.haptic?.('tap');
+    return V25.popMenu([
+      { icon: IC.folder, label: Mix.android ? 'Canciones de este móvil' : 'Canciones de este PC', run: () => Mix.addLocalFiles() },
+      { icon: IC.import, label: 'Importar de', after: logos(18), run: () => importer() },
+    ], anchor, { head: { title: t('Añadir música') } });
+  }
+
+  /* ---------------- what a link is ---------------- */
+  // → { src, r } (r: a result of Mix.sources, ready for Mix.sources.load), { src, error } or null (not a link)
+  async function fromLink(text, signal) {
+    const s = String(text || '').trim();
+    const u = (s.match(/(?:https?:\/\/|spotify:)\S+/) || [])[0];
+    if (!u) return null;
+    // Spotify: open.spotify.com/(intl-xx/)playlist|album/<id>, spotify:playlist:<id>
+    let m = u.match(/open\.spotify\.com\/(?:intl-[\w-]+\/)?(playlist|album)\/([A-Za-z0-9]{10,})/) || u.match(/^spotify:(playlist|album):([A-Za-z0-9]{10,})/);
+    if (m) return { src: 'spotify', r: { src: 'spotify', type: m[1], key: `sp${m[1]}:${m[2]}`, id: m[2], title: '', artist: '', img: '', url: `https://open.spotify.com/${m[1]}/${m[2]}` } };
+    if (/spotify\.com/.test(u)) return { src: 'spotify', error: t('Ese enlace de Spotify no es de una playlist ni de un álbum') };
+    // YouTube / YouTube Music: …?list=<id> (a mix, RD…, plays as YouTube Music's queue), music.youtube.com/browse/<album>
+    if (/(?:youtube\.com|youtu\.be)\//.test(u)) {
+      m = u.match(/[?&]list=([\w-]{10,})/);
+      if (m) {
+        const id = m[1], mix = /^RD/.test(id);
+        return { src: 'youtube', r: { src: 'youtube', type: 'playlist', key: 'yt:' + id, title: '', artist: '', img: '', playlistId: id, browseId: mix ? '' : 'VL' + id, url: 'https://music.youtube.com/playlist?list=' + id } };
+      }
+      m = u.match(/\/browse\/((?:MPRE|VL)[\w-]+)/);
+      if (m) return { src: 'youtube', r: { src: 'youtube', type: /^MPRE/.test(m[1]) ? 'album' : 'playlist', key: 'yt:' + m[1], title: '', artist: '', img: '', browseId: m[1], playlistId: '', url: 'https://music.youtube.com/browse/' + m[1] } };
+      return { src: 'youtube', error: t('Ese enlace de YouTube no es de una playlist') };
+    }
+    // SoundCloud: whatever the link is, SoundCloud says what it is (a set, a profile, a song)
+    if (/soundcloud\.com\//.test(u)) {
+      const res = await fetch('/api/sc/resolve?u=' + encodeURIComponent(u), { signal });
+      if (!res.ok) return { src: 'soundcloud', error: (await res.text().catch(() => '')).trim() || t('SoundCloud no responde') };
+      const j = await res.json();
+      if (j.kind === 'playlist' || j.kind === 'system-playlist') return { src: 'soundcloud', r: { src: 'soundcloud', type: 'playlist', key: 'scpl:' + j.id, id: String(j.id), title: '', artist: '', img: '', url: u } };
+      if (j.kind === 'user') return { src: 'soundcloud', r: { src: 'soundcloud', type: 'profile', key: 'scu:' + j.id, id: String(j.id), title: '', artist: '', img: '', url: u } };
+      return { src: 'soundcloud', error: t('Ese enlace de SoundCloud es de una canción, no de una playlist') };
+    }
+    return { src: '', error: t('Ese enlace no es de YouTube, Spotify ni SoundCloud') };
+  }
+
+  /* ---------------- saving: the songs in your music, their ids in order ---------------- */
+  async function saveSongs(songs, onStep, alive) {
+    const yt = songs.filter(x => x.src === 'youtube' && x.v), sc = songs.filter(x => x.src === 'soundcloud'), sp = songs.filter(x => x.src === 'spotify');
+    const Y = typeof YouTube !== 'undefined' ? YouTube : null;
+    let done = 0;
+    const step = () => onStep(done, songs.length);
+    // YouTube and SoundCloud: at once (Mix.sources.saveAll, without the reload: once at the end)
+    if (yt.length) await S().saveAll(yt);
+    if (sc.length) await S().saveAll(sc);
+    done = yt.length + sc.length; step();
+    // Spotify: each one found on YouTube, three at a time
+    const spYT = new Map();
+    let i = 0;
+    const lane = async () => {
+      while (i < sp.length && alive()) {
+        const r = sp[i++];
+        let y = null;
+        try { y = await S().spToYT(r); } catch {}
+        if (y && y.v) spYT.set(r.key, y);
+        done++; step();
+      }
+    };
+    if (sp.length && Y) await Promise.all([lane(), lane(), lane()]);
+    if (!alive()) return null;
+    // (all of them in your music at once; then one reload)
+    if (spYT.size) Y.save([...spYT.values()]);
+    await window.ZT?.reload?.();
+    const have = new Set(Mix.tracks().map(x => x.id));
+    const ids = [];
+    for (const x of songs) {
+      const id = x.src === 'youtube' ? 'yt-' + x.v : x.src === 'soundcloud' ? 'sc-' + String(x.id).replace(/^sc-/, '') : (spYT.get(x.key) ? 'yt-' + spYT.get(x.key).v : '');
+      if (id && have.has(id) && !ids.includes(id)) ids.push(id);
+    }
+    return ids;
+  }
+
+  /* ---------------- the importer ---------------- */
+  const HINT = {
+    youtube: 'En YouTube o YouTube Music: la playlist → Compartir → Copiar enlace',
+    spotify: 'En Spotify: la playlist → ⋯ → Compartir → Copiar enlace',
+    soundcloud: 'En SoundCloud: la playlist → Compartir → Copiar enlace',
+  };
+  const PLACE = { youtube: 'Enlace o nombre de una playlist de YouTube', spotify: 'Enlace o nombre de una playlist de Spotify', soundcloud: 'Enlace o nombre de una playlist de SoundCloud' };
+  let last = { src: 'youtube', dest: 'new' };
+  try { last = { ...last, ...JSON.parse(localStorage.getItem('zt.v25import') || '{}') }; } catch {}
+  const remember = () => { try { localStorage.setItem('zt.v25import', JSON.stringify(last)); } catch {} };
+
+  function importer(o = {}) {
+    let src = SRCS.includes(o.src) ? o.src : last.src;
+    let page = null, picked = null;       // what will be imported: { r, page }
+    let dest = last.dest, listId = '', name = '';
+    let busy = false, run = 0, ac = null, closed = false, typeT = 0;
+
+    const sh = V25.sheet({ title: t('Importar playlist'), onClose: () => { closed = true; run++; ac?.abort(); }, body: (b, close) => {
+      b.classList.add('imp');
+      b.innerHTML = `
+        <div class="imp-src" role="radiogroup" aria-label="${esc(t('De dónde'))}">${SRCS.map(s => `<button type="button" role="radio" class="imp-srcb" data-imp-src="${s}">${S().logo(s, 22)}<span>${esc(S().LABEL[s])}</span></button>`).join('')}</div>
+        <form class="imp-in" autocomplete="off">
+          <input class="lv-dlg-in" type="text" inputmode="url" enterkeyhint="go" spellcheck="false" aria-label="${esc(t('Enlace o nombre de la playlist'))}">
+          <button type="button" class="v-ibtn imp-paste" data-imp-paste aria-label="${esc(t('Pegar'))}" title="${esc(t('Pegar'))}">${icon(IC.paste, 20)}</button>
+        </form>
+        <p class="v-hint imp-hint"></p>
+        <div class="imp-found" aria-live="polite"></div>
+        <div class="imp-next" hidden>
+          <h4 class="imp-h">${esc(t('¿Dónde la guardo?'))}</h4>
+          <div class="imp-dest" role="radiogroup">
+            <button type="button" role="radio" class="imp-opt" data-imp-dest="new">${icon(IC.newList, 22)}<span><b>${esc(t('Playlist nueva'))}</b><small>${esc(t('Con su nombre y sus canciones, en orden'))}</small></span><i class="imp-dot"></i></button>
+            <div class="imp-more" data-for="new"><input class="lv-dlg-in imp-name" type="text" maxlength="120" aria-label="${esc(t('Nombre de la playlist'))}" placeholder="${esc(t('Nombre de la playlist'))}"></div>
+            <button type="button" role="radio" class="imp-opt" data-imp-dest="list">${icon(IC.toList, 22)}<span><b>${esc(t('En una playlist tuya'))}</b><small>${esc(t('Solo se añaden las que falten'))}</small></span><i class="imp-dot"></i></button>
+            <div class="imp-more" data-for="list"><div class="imp-lists" data-noswipe></div></div>
+            <button type="button" role="radio" class="imp-opt" data-imp-dest="music">${icon(IC.music, 22)}<span><b>${esc(t('Solo en tu música'))}</b><small>${esc(t('Las canciones, sin playlist'))}</small></span><i class="imp-dot"></i></button>
+          </div>
+          <div class="imp-bar" hidden><i></i></div>
+          <div class="lv-dlg-btns"><button type="button" class="v-btn ghost" data-imp-cancel>${esc(t('Cancelar'))}</button><button type="button" class="v-btn" data-imp-go></button></div>
+        </div>`;
+      const $ = s => b.querySelector(s);
+      const inp = $('.imp-in input'), found = $('.imp-found'), next = $('.imp-next'), go = $('[data-imp-go]'), bar = $('.imp-bar');
+
+      const paintSrc = () => {
+        b.querySelectorAll('[data-imp-src]').forEach(x => { const on = x.dataset.impSrc === src; x.classList.toggle('on', on); x.setAttribute('aria-checked', on); });
+        inp.placeholder = t(PLACE[src]);
+        $('.imp-hint').textContent = t(HINT[src]);
+      };
+      const songsN = () => (picked?.page?.tracks || []).length;
+      const paintGo = () => {
+        const n = songsN();
+        const ok = n && !busy && (dest !== 'list' || listId) && (dest !== 'new' || $('.imp-name').value.trim());
+        go.disabled = !ok;
+        go.textContent = busy ? t('Importando…') : n ? `${t('Importar')} ${LV.songs(n)}` : t('Importar');
+      };
+      const paintDest = () => {
+        b.querySelectorAll('[data-imp-dest]').forEach(x => { const on = x.dataset.impDest === dest; x.classList.toggle('on', on); x.setAttribute('aria-checked', on); });
+        b.querySelectorAll('.imp-more').forEach(x => x.classList.toggle('on', x.dataset.for === dest));
+        paintGo();
+      };
+      const paintLists = () => {
+        const ls = Mix.playlists();
+        $('.imp-lists').innerHTML = ls.length ? ls.map(l => `<button type="button" class="imp-pl${l.id === listId ? ' on' : ''}" data-imp-pl="${esc(l.id)}">${LV.cover(l, 'imp-plart', 'list')}<b>${esc(l.liked ? t('Me gusta') : l.name)}</b><small>${esc(LV.songs(l.count))}</small><i class="imp-tick">${icon(IC.check, 14)}</i></button>`).join('')
+          : `<p class="v-hint">${esc(t('Aún no tienes playlists'))}</p>`;
+      };
+      // a playlist chosen (from a link or the results): load it and show what comes
+      const choose = async r => {
+        const my = ++run; ac?.abort(); ac = new AbortController();
+        picked = null; next.hidden = true;
+        found.innerHTML = `<div class="imp-card sk"><span class="lv-art imp-cart"></span><span><b></b><small></small></span></div>`;
+        try {
+          const p = await S().load(r, { signal: ac.signal });
+          if (my !== run) return;
+          const tracks = (p.tracks || []).filter(S().isSong);
+          if (!tracks.length) { found.innerHTML = `<p class="v-hint imp-err">${esc(t('Esa playlist no tiene canciones que se puedan traer'))}</p>`; return; }
+          picked = { r, page: { ...p, tracks } };
+          const title = p.name || r.title || t('Playlist');
+          found.innerHTML = `<div class="imp-card">${V25.html.art(p.img || r.img || tracks[0]?.img, 'list', 'lv-art imp-cart')}<span><b>${esc(title)}</b><small>${S().logo(r.src, 14)} ${esc([p.sub, LV.songs(tracks.length)].filter(Boolean).join(' · '))}</small>
+              <span class="imp-peek">${tracks.slice(0, 3).map(x => esc(x.title)).join(' · ')}${tracks.length > 3 ? ' …' : ''}</span></span>
+            <button type="button" class="v-ibtn" data-imp-clear aria-label="${esc(t('Otra playlist'))}" title="${esc(t('Otra playlist'))}">${icon(IC.x, 18)}</button></div>`;
+          name = title; $('.imp-name').value = title;
+          // (a playlist of yours with the same name: that's probably where it goes)
+          const same = Mix.playlists().find(l => !l.liked && Mix.sources.fold(l.name) === Mix.sources.fold(title));
+          if (same) { listId = same.id; if (dest === 'new') dest = 'list'; }
+          paintLists(); paintDest();
+          next.hidden = false;
+          Mix.haptic?.('tap');
+        } catch (e) {
+          if (my !== run || e?.name === 'AbortError') return;
+          found.innerHTML = `<p class="v-hint imp-err">${esc(e?.message && e.message.length < 140 ? e.message : t('No se pudo abrir (¿hay internet?)'))}</p>`;
+        }
+      };
+      // what's typed: a link → that playlist; a name → the playlists found with it
+      const results = new Map();
+      const typed = async () => {
+        const v = inp.value.trim(), my = ++run; ac?.abort(); ac = new AbortController();
+        picked = null; next.hidden = true;
+        if (!v) { found.innerHTML = ''; return; }
+        let l = null;
+        try { l = await fromLink(v, ac.signal); } catch (e) { if (e?.name === 'AbortError') return; l = { src, error: t('No se pudo abrir (¿hay internet?)') }; }
+        if (my !== run) return;
+        if (l) {
+          if (l.src && l.src !== src) { src = l.src; last.src = src; remember(); paintSrc(); }
+          if (l.error) { found.innerHTML = `<p class="v-hint imp-err">${esc(l.error)}</p>`; return; }
+          choose(l.r); return;
+        }
+        if (v.length < 2) { found.innerHTML = ''; return; }
+        found.innerHTML = '<div class="imp-res">' + '<div class="imp-row sk"><span class="lv-art"></span><span><b></b><small></small></span></div>'.repeat(3) + '</div>';
+        try {
+          const res = await S().search(src, v, { type: 'playlists', signal: ac.signal });
+          if (my !== run) return;
+          const ls = [...(res.playlists || []), ...(src === 'spotify' || src === 'youtube' ? (res.albums || []) : [])].slice(0, 8);
+          results.clear();
+          found.innerHTML = ls.length ? `<div class="imp-res">${ls.map(r => { results.set(r.key, r); return `<button type="button" class="imp-row" data-imp-key="${esc(r.key)}">${V25.html.art(r.img, 'list', 'lv-art')}<span><b>${esc(r.title)}</b><small>${esc(S().subline(r))}</small></span></button>`; }).join('')}</div>`
+            : `<p class="v-hint imp-err">${esc(t('No encontré playlists con ese nombre'))}</p>`;
+        } catch (e) {
+          if (my !== run || e?.name === 'AbortError') return;
+          found.innerHTML = `<p class="v-hint imp-err">${esc(t('No se pudo buscar (¿hay internet?)'))}</p>`;
+        }
+      };
+
+      inp.addEventListener('input', () => { clearTimeout(typeT); typeT = setTimeout(typed, /^\s*(https?:|spotify:)/.test(inp.value) ? 50 : 450); });
+      $('.imp-in').onsubmit = e => { e.preventDefault(); clearTimeout(typeT); typed(); };
+      $('.imp-name').addEventListener('input', paintGo);
+      b.addEventListener('click', async e => {
+        const sb = e.target.closest('[data-imp-src]');
+        if (sb && !busy) { if (src !== sb.dataset.impSrc) { src = sb.dataset.impSrc; last.src = src; remember(); paintSrc(); Mix.haptic?.('tap'); if (inp.value.trim() && !/^\s*(https?:|spotify:)/.test(inp.value)) typed(); } inp.focus({ preventScroll: true }); return; }
+        if (e.target.closest('[data-imp-paste]')) {
+          let v = '';
+          try { v = await navigator.clipboard.readText(); } catch {}
+          if (!v) { inp.focus(); Mix.toast(t('Pega el enlace en la casilla')); return; }
+          inp.value = v.trim(); typed(); return;
+        }
+        if (e.target.closest('[data-imp-clear]')) { run++; picked = null; next.hidden = true; found.innerHTML = ''; inp.value = ''; inp.focus(); return; }
+        const rw = e.target.closest('[data-imp-key]'); if (rw) { const r = results.get(rw.dataset.impKey); if (r) choose(r); return; }
+        const d = e.target.closest('[data-imp-dest]');
+        if (d && !busy) { dest = d.dataset.impDest; last.dest = dest; remember(); paintDest(); if (dest === 'new') $('.imp-name').focus({ preventScroll: true }); return; }
+        const pl = e.target.closest('[data-imp-pl]');
+        if (pl && !busy) { listId = pl.dataset.impPl; b.querySelectorAll('.imp-pl').forEach(x => x.classList.toggle('on', x === pl)); Mix.haptic?.('tap'); paintGo(); return; }
+        if (e.target.closest('[data-imp-cancel]')) { close(); return; }
+        if (e.target.closest('[data-imp-go]') && !go.disabled) start();
+      });
+
+      // importing
+      const start = async () => {
+        if (!picked || busy) return;
+        busy = true; const my = run;
+        b.classList.add('busy'); bar.hidden = false; bar.firstChild.style.width = '2%';
+        paintGo();
+        const songs = picked.page.tracks, title = $('.imp-name').value.trim() || name;
+        const alive = () => !closed && my === run;
+        try {
+          const ids = await saveSongs(songs, (n, all) => { bar.firstChild.style.width = Math.max(2, Math.round(n / all * 100)) + '%'; go.textContent = `${t('Importando…')} ${n}/${all}`; }, alive);
+          if (!ids) return; // (closed meanwhile: what's saved stays in your music)
+          if (!ids.length) { Mix.toast(t('No se ha podido añadir')); return; }
+          let msg = '', view = null;
+          if (dest === 'new') {
+            const l = Mix.pl.create(title, ids);
+            msg = `${t('Playlist creada')}: «${title}» · ${LV.songs(ids.length)}`;
+            if (l) view = { list: l.id };
+          } else if (dest === 'list') {
+            const n = Mix.pl.add(listId, ids), l = Mix.playlists().find(x => x.id === listId), nm = l ? (l.liked ? t('Me gusta') : l.name) : '';
+            msg = n ? `${t('Añadidas a')} «${nm}»: ${n}` : `${t('Ya estaban todas en')} «${nm}»`;
+            view = { list: listId };
+          } else {
+            msg = `${t('Guardadas en tu música')}: ${ids.length}`;
+            view = { ids };
+          }
+          const miss = songs.length - ids.length;
+          if (miss > 0) msg += ` · ${miss} ${t('no encontradas')}`;
+          close();
+          Mix.toast(msg, 4000, view ? { label: t('Ver'), run: () => Mix.showSaved(view) } : undefined);
+        } catch (e) {
+          console.error(e);
+          Mix.toast(t('No se pudo importar'));
+        } finally {
+          busy = false;
+          if (!closed) { b.classList.remove('busy'); bar.hidden = true; paintGo(); }
+        }
+      };
+
+      paintSrc();
+      if (o.text) { inp.value = o.text; typed(); }
+      if (!isPC()) setTimeout(() => inp.focus({ preventScroll: true }), 260); else setTimeout(() => inp.focus(), 60);
+    } });
+
+    // PC: the dialog moves by its top (the title), and stays inside the window
+    const box = sh.el?.querySelector('.v-sheet');
+    if (box && isPC()) {
+      const grip = box.querySelector('.v-sheet-title');
+      box.classList.add('imp-sheet');
+      let dx = 0, dy = 0, st = null;
+      grip?.addEventListener('pointerdown', e => {
+        if (e.button !== 0) return;
+        st = { x: e.clientX - dx, y: e.clientY - dy };
+        grip.setPointerCapture(e.pointerId); box.classList.add('moving');
+      });
+      grip?.addEventListener('pointermove', e => {
+        if (!st) return;
+        const r = box.getBoundingClientRect(), W = innerWidth, H = innerHeight;
+        const nx = e.clientX - st.x, ny = e.clientY - st.y;
+        // (how far it can go: the dialog's centre position ± the room around it)
+        const ox = (W - r.width) / 2 - 8, oy = (H - r.height) / 2 - 8;
+        dx = Math.max(-ox, Math.min(ox, nx)); dy = Math.max(-oy, Math.min(oy, ny));
+        box.style.translate = `${dx}px ${dy}px`;
+      });
+      const up = () => { st = null; box.classList.remove('moving'); };
+      grip?.addEventListener('pointerup', up); grip?.addEventListener('pointercancel', up);
+      grip?.addEventListener('dblclick', () => { dx = dy = 0; box.style.translate = ''; });
+    } else box?.classList.add('imp-sheet');
+    return sh;
+  }
+
+  V25.addMenu = addMenu;
+  V25.importer = importer;
+
+  I18N.add({
+    'Añadir música': ['Add music', 'Afegir música'], 'Canciones de este móvil': ['Songs on this phone', 'Cançons d\'aquest mòbil'], 'Canciones de este PC': ['Songs on this PC', 'Cançons d\'aquest PC'],
+    'Importar de': ['Import from', 'Importar de'], 'Importar playlist': ['Import playlist', 'Importar llista'], 'De dónde': ['From where', 'D\'on'],
+    'Enlace o nombre de la playlist': ['Playlist link or name', 'Enllaç o nom de la llista'], 'Pegar': ['Paste', 'Enganxa'],
+    'Enlace o nombre de una playlist de YouTube': ['Link or name of a YouTube playlist', 'Enllaç o nom d\'una llista de YouTube'],
+    'Enlace o nombre de una playlist de Spotify': ['Link or name of a Spotify playlist', 'Enllaç o nom d\'una llista de Spotify'],
+    'Enlace o nombre de una playlist de SoundCloud': ['Link or name of a SoundCloud playlist', 'Enllaç o nom d\'una llista de SoundCloud'],
+    'En YouTube o YouTube Music: la playlist → Compartir → Copiar enlace': ['On YouTube or YouTube Music: the playlist → Share → Copy link', 'A YouTube o YouTube Music: la llista → Comparteix → Copia l\'enllaç'],
+    'En Spotify: la playlist → ⋯ → Compartir → Copiar enlace': ['On Spotify: the playlist → ⋯ → Share → Copy link', 'A Spotify: la llista → ⋯ → Comparteix → Copia l\'enllaç'],
+    'En SoundCloud: la playlist → Compartir → Copiar enlace': ['On SoundCloud: the playlist → Share → Copy link', 'A SoundCloud: la llista → Comparteix → Copia l\'enllaç'],
+    '¿Dónde la guardo?': ['Where shall I save it?', 'On la deso?'], 'Playlist nueva': ['New playlist', 'Llista nova'], 'Con su nombre y sus canciones, en orden': ['With its name and its songs, in order', 'Amb el seu nom i les seves cançons, en ordre'],
+    'En una playlist tuya': ['In one of your playlists', 'En una llista teva'], 'Solo se añaden las que falten': ['Only the missing ones are added', 'Només s\'hi afegeixen les que faltin'],
+    'Solo en tu música': ['Just in your music', 'Només a la teva música'], 'Las canciones, sin playlist': ['The songs, no playlist', 'Les cançons, sense llista'],
+    'Nombre de la playlist': ['Playlist name', 'Nom de la llista'], 'Importar': ['Import', 'Importar'], 'Importando…': ['Importing…', 'Important…'],
+    'Otra playlist': ['Another playlist', 'Una altra llista'], 'Aún no tienes playlists': ['You have no playlists yet', 'Encara no tens llistes'],
+    'Esa playlist no tiene canciones que se puedan traer': ['That playlist has no songs that can be brought in', 'Aquesta llista no té cançons que es puguin portar'],
+    'No encontré playlists con ese nombre': ['I found no playlists with that name', 'No he trobat llistes amb aquest nom'], 'No se pudo buscar (¿hay internet?)': ['Couldn\'t search (are you online?)', 'No s\'ha pogut cercar (hi ha internet?)'],
+    'Pega el enlace en la casilla': ['Paste the link in the box', 'Enganxa l\'enllaç a la casella'],
+    'Ese enlace de Spotify no es de una playlist ni de un álbum': ['That Spotify link isn\'t a playlist or an album', 'Aquest enllaç de Spotify no és d\'una llista ni d\'un àlbum'],
+    'Ese enlace de YouTube no es de una playlist': ['That YouTube link isn\'t a playlist', 'Aquest enllaç de YouTube no és d\'una llista'],
+    'Ese enlace de SoundCloud es de una canción, no de una playlist': ['That SoundCloud link is a song, not a playlist', 'Aquest enllaç de SoundCloud és d\'una cançó, no d\'una llista'],
+    'Ese enlace no es de YouTube, Spotify ni SoundCloud': ['That link isn\'t from YouTube, Spotify or SoundCloud', 'Aquest enllaç no és de YouTube, Spotify ni SoundCloud'],
+    'SoundCloud no responde': ['SoundCloud isn\'t answering', 'SoundCloud no respon'], 'Playlist creada': ['Playlist created', 'Llista creada'], 'Añadidas a': ['Added to', 'Afegides a'],
+    'Ya estaban todas en': ['They were all already in', 'Ja hi eren totes a'], 'no encontradas': ['not found', 'no trobades'], 'No se pudo importar': ['Couldn\'t import', 'No s\'ha pogut importar'],
+    'Playlist': ['Playlist', 'Llista'],
+  });
+})();

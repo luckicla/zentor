@@ -45,7 +45,7 @@ const P25 = (() => {
     library: { label: 'Biblioteca', icon: 'library', view: 'library' },
     search: { label: 'Buscar', icon: 'search', view: 'search' },
     store: { label: 'Plugins', icon: 'plugin', view: 'store' },
-    add: { label: 'Añadir', icon: 'plus', run: () => Mix.addLocalFiles(), hint: 'Añadir música de tu móvil' },
+    add: { label: 'Añadir', icon: 'plus', run: () => (V25.addMenu ? V25.addMenu() : Mix.addLocalFiles()), hint: 'Añadir música de tu móvil o importar una playlist' },
     queue: { label: 'Cola', icon: 'queue', run: () => window.Queue25?.open() },
     lyrics: { label: 'Letra', icon: 'lyrics', run: () => Mix.lyrics.open() },
     stats: { label: 'Estadísticas', icon: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>', run: () => { try { Stats.show('stats'); } catch {} } },
@@ -158,5 +158,5 @@ const P25 = (() => {
 
 I18N.add?.({
   'Cola': ['Queue', 'Cua'], 'Letra': ['Lyrics', 'Lletra'], 'Estadísticas': ['Stats', 'Estadístiques'], 'Ajustes': ['Settings', 'Ajustos'],
-  'Añadir música de tu móvil': ['Add music from your phone', 'Afegir música del mòbil'],
+  'Añadir música de tu móvil o importar una playlist': ['Add music from your phone or import a playlist', 'Afegir música del mòbil o importar una llista'],
 });

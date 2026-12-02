@@ -82,6 +82,7 @@ func (s *server) routes() http.Handler {
 	mux.HandleFunc("/api/suggest", s.suggest)    // spsearch.go: suggestions while typing
 	mux.HandleFunc("/api/sc/search", s.scSearch) // soundcloud.go
 	mux.HandleFunc("/api/sc/playlist", s.scOpen)
+	mux.HandleFunc("/api/sc/resolve", s.scResolve)
 	mux.HandleFunc("/api/sc/user", s.scOpen)
 	mux.HandleFunc("/api/soundcloud", func(w http.ResponseWriter, r *http.Request) { s.jsonDoc(w, r, "soundcloud.json", 2<<20) })
 	mux.HandleFunc("/api/info", func(w http.ResponseWriter, r *http.Request) {

@@ -121,7 +121,7 @@
         if (p) { PC25.open.playlist(p.dataset.pl); return; }
         const a = e.target.closest('[data-act]'); if (!a) return;
         const k = a.dataset.act;
-        if (k === 'add') Mix.addLocalFiles();
+        if (k === 'add') V25.addMenu ? V25.addMenu(a) : Mix.addLocalFiles();
         else if (k === 'new') newPlaylist();
         else if (k === 'stats') Mix.stats.open();
         else if (k === 'dj') Mix.dj.open();

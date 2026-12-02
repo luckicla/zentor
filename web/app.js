@@ -73,8 +73,64 @@ let mediaBase = (() => {
 })();
 if (mediaBase) for (const d of decks) if (!d.isYT) d.crossOrigin = 'use-credentials';
 const audioURL = id => (String(id).startsWith('sc-') ? '' : mediaBase) + '/audio/' + id;
-// (the song a deck has open, by its address: through either port)
-const isAudioOf = (d, id) => String(d.getAttribute('src') || '').split('?')[0].endsWith('/audio/' + id);
+// (the song a deck has open, by its address: through either port, or the copy in memory)
+const isAudioOf = (d, id) => { const s = String(d.getAttribute('src') || ''); return s.split('?')[0].endsWith('/audio/' + id) || (!!s && s === Ahead.url(id)); };
+
+// Phone: the next song of yours, already in memory before it's its turn.
+// The diary (2.5.30) showed the page's requests not leaving at all at a change
+// of song (the server, asked through the bridge, had none: «servidor: 0 ·
+// canciones: 0») while the song that was playing went on, already loaded. So the
+// next one is brought whole a few seconds after each song starts, while the
+// connection works, and its deck plays it from memory (a blob: address of the
+// page itself: seeking and the Web Audio effects work as with the file). If it
+// isn't here in time, the usual address. Only the next one and the one playing
+// are kept (a song of yours is a few MB; the very big ones, not).
+const Ahead = (() => {
+  const urls = new Map(); // id -> blob: URL
+  let want = '', ac = null;
+  const url = id => urls.get(id) || '';
+  // (never one a deck still has open: the old song of a crossfade is still fading out on it)
+  function tidy(keep) { for (const [id, u] of urls) if (!keep.includes(id) && !decks.some(d => !d.isYT && d.getAttribute('src') === u)) { try { URL.revokeObjectURL(u); } catch {} urls.delete(id); } }
+  async function prep() {
+    if (!ANDROID) return;
+    let t = null;
+    try { t = upNext(); } catch {}
+    const c = cur();
+    tidy([c?.id, t?.id].filter(Boolean));
+    if (!t || t.yt || t.tmp || String(t.id).startsWith('sc-') || urls.has(t.id) || want === t.id) return;
+    if (!(t.size > 0) || t.size > 60e6) return;
+    want = t.id; ac?.abort(); ac = new AbortController();
+    const id = t.id, t0 = Date.now(), tm = setTimeout(() => ac.abort(), 120000);
+    try {
+      const r = await fetch(audioURL(id), { signal: ac.signal, credentials: 'include', cache: 'no-store' });
+      if (!r.ok) throw new Error('http ' + r.status);
+      const b = await r.blob();
+      if (want !== id || !b.size) return;
+      const keep = [cur()?.id]; try { keep.push(upNext()?.id); } catch {}
+      if (!keep.includes(id)) return;
+      urls.set(id, URL.createObjectURL(b));
+    } catch (e) {
+      if (want === id) diag(`siguiente en memoria: no se pudo (${e?.name === 'AbortError' ? 'tardó demasiado' : e?.message || e}, ${Math.round((Date.now() - t0) / 1000)} s)`);
+    } finally { clearTimeout(tm); if (want === id) want = ''; }
+  }
+  return { url, prep };
+})();
+
+// Phone diary: the page's own requests still waiting (fetch, XHR, scripts),
+// the oldest first, to know what holds the rest when a song doesn't come
+const Pending = (() => {
+  const live = new Map(); let n = 0;
+  const short = u => { try { const x = new URL(u, location.href); return (x.host === location.host ? '' : x.host) + x.pathname.slice(0, 40); } catch { return String(u).slice(0, 50); } };
+  if (ANDROID) {
+    const of = window.fetch.bind(window);
+    window.fetch = (u, o) => { const k = ++n; live.set(k, ['f', short(u && u.url || u), Date.now()]); const p = of(u, o); p.then(() => live.delete(k), () => live.delete(k)); return p; }; // (until its answer starts)
+    const xo = XMLHttpRequest.prototype.open, xs = XMLHttpRequest.prototype.send;
+    XMLHttpRequest.prototype.open = function (m, u, ...r) { this._ztU = short(u); return xo.call(this, m, u, ...r); };
+    XMLHttpRequest.prototype.send = function (...a) { const k = ++n; live.set(k, ['x', this._ztU, Date.now()]); this.addEventListener('loadend', () => live.delete(k), { once: true }); return xs.apply(this, a); };
+    new MutationObserver(ms => { for (const m of ms) for (const el of m.addedNodes) if (el.tagName === 'SCRIPT' && el.src) { const k = ++n; live.set(k, ['s', short(el.src), Date.now()]); const end = () => live.delete(k); el.addEventListener('load', end, { once: true }); el.addEventListener('error', end, { once: true }); setTimeout(() => { if (!el.isConnected) end(); }, 60000); } }).observe(document.head, { childList: true });
+  }
+  return () => { const now = Date.now(); const l = [...live.values()].sort((a, b) => a[2] - b[2]); return l.length + (l.length ? ': ' + l.slice(0, 8).map(([k, u, t]) => `${k}:${u} ${Math.round((now - t) / 1000)}s`).join(', ') : ''); };
+})();
 if (ANDROID) {
   addEventListener('error', e => diag('error: ' + (e.message || e.type) + ' @' + (e.filename || '').split('/').pop() + ':' + (e.lineno || 0)));
   addEventListener('unhandledrejection', e => diag('promesa: ' + (e.reason && (e.reason.message || e.reason) || '?')));
@@ -933,7 +989,7 @@ const djHeld = () => !!(djPrep && djPrep.held);
 // (with the DJ on, a YouTube song comes whole, not «bajando mientras suena»:
 // the DJ has to know its length and jump inside it to mix on the beat, and a
 // stream still arriving can't be jumped into, so the two ended up out of step)
-const srcFor = (t, whole = !!Settings.get().dj) => t.yt ? YouTube.url(t.yt, whole) : audioURL(t.id);
+const srcFor = (t, whole = !!Settings.get().dj) => t.yt ? YouTube.url(t.yt, whole) : (Ahead.url(t.id) || audioURL(t.id));
 function resetDeck(d) {
   if (d.isYT) return;
   d.playbackRate = 1;
@@ -2132,6 +2188,10 @@ on('playing', () => {
   clearTimeout(chkT);
   chkT = setTimeout(() => checkAudible(src), 1000);
 });
+// (phone: a few seconds into each song, the next one comes into memory)
+// (from the song's own time, not a timer: with the screen off the page's timers can wait a minute)
+let aheadFor = '';
+on('timeupdate', () => { if (!ANDROID || audio.isYT || audio.currentTime < 3) return; const k = (cur()?.id || '') + '>' + (upNext()?.id || ''); if (k !== aheadFor) { aheadFor = k; Ahead.prep(); } });
 // a YouTube song that finally plays: its retry count starts over
 on('playing', e => { if (e.target === audio && cur()?.yt) cur().ytTries = 0; });
 on('seeked', reportNowPlaying);
@@ -2326,10 +2386,10 @@ on('playing', () => { errTries = 0; });
     const limit = (t.yt ? 50000 : 12000) * (t.yt && Settings.get().dj ? 2 : 1);
     if (now - since < limit) return;
     since = now;
-    diag(`canción atascada (${tries ? 'la siguiente' : 'se pide otra vez'}): ${audio.isYT ? 'yt' : 'deck'} rs=${audio.readyState} src=${audio.getAttribute('src') ? (mediaBase && String(audio.getAttribute('src')).startsWith(mediaBase) ? 'p' : 1) : 0} err=${audio.error?.code || 0} dj=${djPrep ? (djPrep.committed ? 'c' : 'p') : 0} t=${tm.toFixed(1)}`);
+    diag(`canción atascada (${tries ? 'la siguiente' : 'se pide otra vez'}): ${audio.isYT ? 'yt' : 'deck'} rs=${audio.readyState} src=${audio.getAttribute('src') ? (String(audio.getAttribute('src')).startsWith('blob:') ? 'm' : mediaBase && String(audio.getAttribute('src')).startsWith(mediaBase) ? 'p' : 1) : 0} err=${audio.error?.code || 0} dj=${djPrep ? (djPrep.committed ? 'c' : 'p') : 0} t=${tm.toFixed(1)}`);
     // (what the server is doing right now, asked without going through HTTP: a request
     // of the WebView that never got there, or one waiting there)
-    if (ANDROID) try { diag('servidor: ' + (MixUpAndroid.serverState?.() || '?')); } catch {}
+    if (ANDROID) try { diag('servidor: ' + (MixUpAndroid.serverState?.() || '?') + ' · página esperando ' + Pending() + (document.hidden ? ' · oculta' : '')); } catch {}
     if (djPrep) djAbort();
     if (tries++ < 1) { showMeta(t); cutTo(t, 0, true); return; }
     // a song of your own that doesn't come: MixUp stuck, or the song? (stuck:

@@ -84,15 +84,16 @@ html.d25-phone .p25-fp-close{width:44px;height:44px;opacity:1;grid-column:1}
 html.d25-phone .p25-fp-next{grid-column:2}
 html.d25-phone .p25-fp-topr{display:grid;place-items:center;grid-column:3}
 html.d25-phone .p25-fp-dj{position:relative;width:44px;height:44px;opacity:1;transition:transform var(--v-fast) var(--v-ease),color var(--v-fast),background var(--v-fast)}
-/* DJ mode on: accent colour, a soft disc and a small dot that pulses */
+/* DJ mode on: accent colour, a soft disc, and the record turns (as on the PC: its groove spins round the
+   centre; paused, it stops). No dot */
 html.d25-phone .p25-fp-dj.on{color:var(--v-accent);background:rgba(var(--v-accent-rgb),.16)}
-html.d25-phone .p25-fp-dj.on::after{content:"";position:absolute;top:7px;right:7px;width:7px;height:7px;border-radius:50%;background:var(--v-accent);animation:p25djdot 1.8s ease-in-out infinite}
-@keyframes p25djdot{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.35;transform:scale(.7)}}
-@media (prefers-reduced-motion:reduce){html.d25-phone .p25-fp-dj.on::after,html.d25-phone .p25-mini-dj i{animation:none}}
+html.d25-phone .p25-fp-dj.on svg > path,html.d25-phone .p25-mini-dj svg > path,html.d25-phone.dj-on .p25-bar-btn[data-id="dj"] svg > path{transform-box:view-box;transform-origin:12px 12px;animation:djspin 2.4s linear infinite}
+html.d25-phone body.paused :is(.p25-fp-dj.on,.p25-mini-dj,.p25-bar-btn[data-id="dj"]) svg > path{animation-play-state:paused}
+@media (prefers-reduced-motion:reduce){html.d25-phone :is(.p25-fp-dj,.p25-mini-dj,.p25-bar-btn[data-id="dj"]) svg > path{animation:none}}
 /* the mini player: a small «DJ» tag after the title */
 html.d25-phone .p25-mini-dj{flex:none;display:inline-flex;align-items:center;gap:5px;height:20px;padding:0 8px 0 6px;border-radius:var(--v-r-pill);font-size:10px;font-weight:800;letter-spacing:1px;color:var(--v-on-accent);background:var(--v-accent)}
 html.d25-phone .p25-mini-dj[hidden]{display:none}
-html.d25-phone .p25-mini-dj i{width:6px;height:6px;border-radius:50%;background:currentColor;animation:p25djdot 1.8s ease-in-out infinite}
+html.d25-phone .p25-mini-dj svg{flex:none;width:12px;height:12px}
 html.d25-phone .p25-fp.dj-pull .p25-fp-dj{transform:scale(calc(1 + var(--dj-pull,0) * .45)) rotate(calc(var(--dj-pull,0) * -90deg));color:var(--v-accent)}
 html.d25-phone .p25-fp-next{justify-self:center;display:flex;align-items:center;gap:8px;max-width:100%;min-width:0;height:40px;padding:0 14px 0 5px;border-radius:var(--v-r-pill);background:rgba(var(--v-fg-rgb),.08);border:1px solid rgba(var(--v-fg-rgb),.08);text-align:left;transition:transform var(--v-fast),background var(--v-fast);-webkit-tap-highlight-color:transparent}
 html.d25-phone .p25-fp-next:active{transform:scale(.96);background:rgba(var(--v-fg-rgb),.14)}
