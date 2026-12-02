@@ -50,7 +50,30 @@ import java.util.List;
  */
 public class MainActivity extends Activity {
 
-    private static final int REQ_PERMS = 1, REQ_FILE = 2, REQ_CAMERA = 3;
+    private static final int REQ_PERMS = 1, REQ_FILE = 2, REQ_CAMERA = 3, REQ_DELETE = 4;
+    // the activity on screen now (for Android's own «allow MixUp to delete these files?», askDelete)
+    private static java.lang.ref.WeakReference<MainActivity> live = new java.lang.ref.WeakReference<>(null);
+
+    /**
+     * Songs MixUp didn't create itself (copied to the phone, downloaded with another app…): Android only
+     * lets them be deleted after asking you, with its own dialog (Android 11+). The page hears how it went
+     * with the «ztdeleted» event ({ ok }). False: it can't be asked (older Android, MixUp not on screen).
+     */
+    static boolean askDelete(java.util.List<android.net.Uri> uris) {
+        if (Build.VERSION.SDK_INT < 30 || uris.isEmpty()) return false;
+        MainActivity a = live.get();
+        if (a == null || a.isFinishing()) return false;
+        main.post(() -> {
+            try {
+                android.app.PendingIntent pi = android.provider.MediaStore.createDeleteRequest(a.getContentResolver(), uris);
+                a.startIntentSenderForResult(pi.getIntentSender(), REQ_DELETE, null, 0, 0, 0);
+            } catch (Exception e) {
+                Diag.log("borrar: Android no dejó preguntar (" + e.getClass().getSimpleName() + ")");
+                js("window.dispatchEvent(new CustomEvent('ztdeleted',{detail:{ok:false}}))");
+            }
+        });
+        return true;
+    }
     private static android.webkit.PermissionRequest camRequest;
     private static WeakReference<MainActivity> current = new WeakReference<>(null);
     private static final Handler main = new Handler(Looper.getMainLooper());
@@ -511,6 +534,10 @@ public class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
+        if (req == REQ_DELETE) {
+            js("window.dispatchEvent(new CustomEvent('ztdeleted',{detail:{ok:" + (res == RESULT_OK) + "}}))");
+            return;
+        }
         if (req == REQ_FILE && fileCallback != null) {
             fileCallback.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(res, data));
             fileCallback = null;
@@ -534,6 +561,7 @@ public class MainActivity extends Activity {
      * background may not load, and that was a song stopped halfway).
      */
     @Override protected void onResume() {
+        live = new java.lang.ref.WeakReference<>(this);
         super.onResume();
         Diag.log("app a la vista");
         // the app is open: the «Toca para seguir escuchando» notice (id 8) has done its job

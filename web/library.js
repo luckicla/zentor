@@ -761,7 +761,7 @@ const Library = (() => {
             { icon: I.next, label: 'Añadir a la cola', run: () => { ids.slice().reverse().forEach(id => ZT.enqueue(id, true, queuedFrom(view()))); ZT.toast('En la cola'); stopSelecting(); } },
             ...(view().type === 'list' ? [{ icon: I.trash, label: view().id === 'liked' ? 'Quitar de Me gusta' : 'Quitarlas de la playlist', run: () => { const lid = view().id; ids.forEach(id => Playlists.removeTrack(lid, id)); stopSelecting(); } }] : []),
             { icon: I.hide, label: 'Eliminar de MixUp', note: 'los archivos se quedan', run: () => { ZT.removeTracks(ids); stopSelecting(); } },
-            ...(ZT.android ? [] : [{ icon: I.trash, label: 'Borrar del disco…', danger: true, run: async () => { await ZT.deleteTracks(ids); stopSelecting(); } }]),
+            { icon: I.trash, label: ZT.android ? 'Borrar del móvil…' : 'Borrar del disco…', danger: true, run: async () => { await ZT.deleteTracks(ids); stopSelecting(); } },
           ] });
         }
       };
@@ -1367,7 +1367,7 @@ const Library = (() => {
       })) });
     }
     items.push({ icon: I.hide, label: n === 1 ? 'Quitar de MixUp' : `Quitar ${n} de MixUp`, hint: 'el archivo se queda', run: () => { ZT.removeTracks(ids); done(); } });
-    if (!ZT.android) items.push({ icon: I.trash, label: n === 1 ? 'Borrar del disco…' : `Borrar ${n} del disco…`, danger: true, run: async () => { await ZT.deleteTracks(ids); done(); } });
+    items.push({ icon: I.trash, label: n === 1 ? (ZT.android ? 'Borrar del móvil…' : 'Borrar del disco…') : `Borrar ${n} ${ZT.android ? 'del móvil' : 'del disco'}…`, danger: true, run: async () => { await ZT.deleteTracks(ids); done(); } });
     return items;
   }
   const done = () => { if (selecting) stopSelecting(); };
@@ -1415,7 +1415,7 @@ const Library = (() => {
         if (!await Sheet.confirm(`¿Quitar «${name}» de MixUp?`, files.length ? 'Los archivos no se borran: puedes volver a traerlas desde Ajustes.' : 'Sale de tu música, de tus playlists y de Me gusta.', 'Quitar')) return;
         await ZT.forgetTracks(ids);
       } },
-      files.length && !ZT.android ? { icon: I.trash, label: 'Borrar del disco…', danger: true, run: () => ZT.deleteTracks(files) } : null];
+      files.length ? { icon: I.trash, label: ZT.android ? 'Borrar del móvil…' : 'Borrar del disco…', danger: true, run: () => ZT.deleteTracks(files) } : null];
   }
   function groupMenu(kind, key, ev) {
     const gt = groupTracks(kind, key);
@@ -1710,3 +1710,6 @@ const CtxMenu = (() => {
   document.addEventListener('scroll', e => { if (el && !el.contains(e.target) && !(sub && sub.contains(e.target))) close(); }, true);
   return { open, close, isOpen: () => !!el };
 })();
+
+// (phone: deleting the file too, with Android's own dialog for the ones MixUp didn't create)
+I18N.add({ 'Borrar del móvil…': ['Delete from phone…', 'Esborra del mòbil…'], 'Borrada del móvil': ['Deleted from the phone', 'Esborrada del mòbil'], 'No se ha borrado nada': ['Nothing was deleted', 'No s\'ha esborrat res'] });

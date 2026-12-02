@@ -904,6 +904,7 @@ class LocalServer {
         if (!r.method.equals("POST")) { send(out, 405, "text/plain", new byte[0]); return; }
         int n = 0;
         org.json.JSONArray failed = new org.json.JSONArray(), failedIds = new org.json.JSONArray();
+        java.util.List<android.net.Uri> ask = new java.util.ArrayList<>();
         try {
             org.json.JSONArray ids = new org.json.JSONObject(new String(body(r, 1 << 20), StandardCharsets.UTF_8)).getJSONArray("ids");
             for (int i = 0; i < ids.length(); i++) {
@@ -912,11 +913,15 @@ class LocalServer {
                 try {
                     if (ctx.getContentResolver().delete(s.uri, null, null) > 0) { n++; continue; }
                 } catch (Exception ignored) {}
+                ask.add(s.uri);
                 failed.put(s.title);
                 failedIds.put(ids.getString(i));
             }
             lib.scan();
-            org.json.JSONObject o = new org.json.JSONObject().put("deleted", n).put("failed", failed).put("failedIds", failedIds);
+            // the ones Android didn't let MixUp delete by itself (files it didn't create): Android asks you
+            // with its own dialog, and the page waits for the answer («ztdeleted»)
+            boolean asking = MainActivity.askDelete(ask);
+            org.json.JSONObject o = new org.json.JSONObject().put("deleted", n).put("failed", failed).put("failedIds", failedIds).put("asking", asking);
             send(out, 200, "application/json", o.toString().getBytes(StandardCharsets.UTF_8));
         } catch (org.json.JSONException e) {
             send(out, 400, "text/plain", new byte[0]);

@@ -1042,7 +1042,7 @@ const YouTube = (() => {
   // One at a time, in a queue. dlp: id -> progress (-1 waiting, 0..1 going).
   // A "batch" is a "Descargar todo" of a playlist, with its bar in the header.
   const dlq = [], dlp = new Map();
-  let dlBusy = false, batch = null, dlAbort = null;
+  let dlBusy = false, batch = null, dlAbort = null, dlNow = null;
   const ICON_DLALL = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v10M7.5 8.5 12 13l4.5-4.5M5 17h14M8 21h8"/></svg>';
   function download(id) { enqueue([id]); }
   // hooks (plugins/gdrive-copy.js): a cover of its own for the downloaded song (fn(t, newId) →
@@ -1067,7 +1067,9 @@ const YouTube = (() => {
         const id = dlq.shift();
         if (!id) continue;
         dlp.set(id, 0); paintDownloads();
+        dlNow = id;
         const ok = await downloadOne(id, f => { dlp.set(id, f); paintDownloads(); });
+        dlNow = null;
         dlp.delete(id);
         if (!ok) told({ from: id, ok: false });
         if (batch && batch.ids.has(id)) { batch.done++; if (!ok) batch.failed++; }
@@ -1089,6 +1091,13 @@ const YouTube = (() => {
     batch.canceled = true;
     for (let i = dlq.length - 1; i >= 0; i--) if (batch.ids.has(dlq[i])) { dlp.delete(dlq[i]); dlq.splice(i, 1); }
     try { dlAbort?.abort(); } catch {}
+    paintDownloads();
+  }
+  // stop these (waiting or coming down now): the Drive copy's «Pausar»
+  function cancel(ids) {
+    const set = new Set(ids);
+    for (let i = dlq.length - 1; i >= 0; i--) if (set.has(dlq[i])) { dlp.delete(dlq[i]); dlq.splice(i, 1); }
+    if (dlNow && set.has(dlNow)) try { dlAbort?.abort(); } catch {}
     paintDownloads();
   }
   async function downloadOne(id, onP) {
@@ -2040,7 +2049,7 @@ const YouTube = (() => {
     return ok;
   }
   return { search, url: (v, whole) => ytURL(v, '', whole), ahead, importTracks, init, seekGrowing, tracks, remove, merge, refresh, doc: () => (doc.items.some(i => i.pend) ? { ...doc, items: doc.items.filter(i => !i.pend) } : doc), // (what syncs: not the songs waiting to be downloaded)
-    rawDoc: () => doc, onDownloaded: fn => dlDone.push(fn), setCoverHook: fn => { coverHook = fn; }, dlBusy: id => dlp.has(id), onDl: fn => { dlSubs.push(fn); }, dlProgress: id => (dlp.has(id) ? dlp.get(id) : null), dlBatch: () => (batch ? { list: batch.list, total: batch.total, done: batch.done, pct: batchPct(), ids: batch.ids } : null), save: items => put(items), open, close, deck, repair, radio: ytmRadio, best, playable, listenHere, listen, download, downloadAll, cancelAll, paintDownloads, dlClass, dlPct, dlSlot, inline, parse, whyNot, recover, findSong, play, keep: v => { const i = tmp.find(x => x.v === v); if (i) put([i]); return !!i; }, hasKey: () => !!key() };
+    rawDoc: () => doc, onDownloaded: fn => dlDone.push(fn), setCoverHook: fn => { coverHook = fn; }, dlBusy: id => dlp.has(id), onDl: fn => { dlSubs.push(fn); }, dlProgress: id => (dlp.has(id) ? dlp.get(id) : null), dlBatch: () => (batch ? { list: batch.list, total: batch.total, done: batch.done, pct: batchPct(), ids: batch.ids } : null), save: items => put(items), open, close, deck, repair, radio: ytmRadio, best, playable, listenHere, listen, download, downloadAll, cancelAll, cancel, paintDownloads, dlClass, dlPct, dlSlot, inline, parse, whyNot, recover, findSong, play, keep: v => { const i = tmp.find(x => x.v === v); if (i) put([i]); return !!i; }, hasKey: () => !!key() };
 })();
 
 

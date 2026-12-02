@@ -3253,6 +3253,12 @@ async function deleteTracks(ids) {
   if (left) { audio.removeAttribute('src'); audio.load(); }
   try {
     const r = await (await fetch('/api/delete', { method: 'POST', body: JSON.stringify({ ids }) })).json();
+    // phone: files MixUp didn't create itself, Android asks you with its own dialog (MainActivity.askDelete)
+    if (r.asking) {
+      const ok = await new Promise(res => addEventListener('ztdeleted', e => res(!!e.detail?.ok), { once: true }));
+      if (ok) { r.deleted = (r.deleted || 0) + (r.failedIds || []).length; r.failed = []; r.failedIds = []; }
+      else if (!r.deleted) { await load(left ? null : cur()?.id); toast('No se ha borrado nada'); return; }
+    }
     // remembered as deleted: the other device won't copy it back here (nor this one there)
     const failedSet = new Set(r.failedIds || []);
     const gone = names.filter(t => !failedSet.has(t.id)).map(t => 'gone:' + Sync.fp(t));
@@ -3260,7 +3266,7 @@ async function deleteTracks(ids) {
     const keep = left ? null : cur()?.id;
     await load(keep);
     if (left && tracks.length) play('skip', 0, wasPlaying);
-    toast(r.failed?.length ? `No se pudieron borrar ${r.failed.length}` : (r.deleted === 1 ? 'Borrada del disco' : `${r.deleted} canciones borradas del disco`));
+    toast(r.failed?.length ? `No se pudieron borrar ${r.failed.length}` : ANDROID ? (r.deleted === 1 ? 'Borrada del móvil' : `${r.deleted} canciones borradas del móvil`) : (r.deleted === 1 ? 'Borrada del disco' : `${r.deleted} canciones borradas del disco`));
   } catch { toast('No se pudo borrar'); }
 }
 // Duplicates: the same song more than once (copies made by syncing,

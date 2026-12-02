@@ -1,0 +1,24 @@
+/* Several songs at once (select.js). The bar is made of the 2.5 pieces (.v-ibtn, .v-btn) and its
+   corners follow «Curva de las esquinas» (--v-r-l). On the phone it takes the place of the mini player
+   and the bottom bar while choosing; on the PC it floats at the bottom of the page. */
+html.d25 .v25-selbar{position:fixed;z-index:60;left:50%;bottom:calc(var(--v-s3) + var(--v-safe-b));display:flex;align-items:center;gap:var(--v-s2);width:min(640px,calc(100vw - 2 * var(--v-s3)));padding:6px var(--v-s2);border-radius:var(--v-r-l);background:var(--ink2,var(--v-bg));border:1px solid var(--v-line);box-shadow:0 12px 40px rgba(0,0,0,.45);transform:translate(-50%,calc(100% + 40px));opacity:0;pointer-events:none;transition:transform var(--v-mid) var(--v-ease),opacity var(--v-mid)}
+html.d25 .v25-selbar.on{transform:translate(-50%,0);opacity:1;pointer-events:auto}
+html.d25 .v25-selbar .sel-n{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:var(--v-t-s)}
+html.d25 .v25-selbar .sel-acts{display:flex;align-items:center;gap:2px}
+html.d25 .v25-selbar .v-ibtn:disabled{opacity:.35;pointer-events:none}
+html.d25 .v25-selbar .v-ibtn.danger{color:var(--v-danger,#ff6b6b)}
+html.d25 .v25-selbar [hidden]{display:none}
+html.d25-pc .v25-selbar{bottom:calc(var(--v-player-h) + var(--v-s4));left:calc(50% + var(--v-side-w) / 2);width:min(640px,calc(100vw - var(--v-side-w) - 2 * var(--v-s5)))}
+/* phone: the bar where the mini player and the bottom bar were */
+html.d25-phone.lv-selecting .v-mini,html.d25-phone.lv-selecting .v-bar{opacity:0;pointer-events:none;transform:translateY(30px);transition:opacity var(--v-fast),transform var(--v-fast)}
+
+/* the rows: a tick on the cover, the row lit with the accent */
+html.d25.lv-selecting .lv-row :is(.lv-like,.lv-more,.lv-dl,.lv-durdl){visibility:hidden}
+html.d25.lv-selecting .lv-row .lv-rart::after{content:"";position:absolute;inset:0;border-radius:inherit;border:2px solid rgba(var(--v-fg-rgb),.55);background:rgba(0,0,0,.25);transition:background var(--v-fast),border-color var(--v-fast)}
+html.d25 .lv-row.lv-sel{background:rgba(var(--v-accent-rgb),.14)}
+html.d25 .lv-row.lv-sel .lv-rart::after{border-color:var(--v-accent);background:rgba(var(--v-accent-rgb),.78) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E") center/60% no-repeat}
+html.d25.lv-selecting .lv-row .lv-num{position:relative}
+html.d25 .lv-row.lv-sel .lv-num{color:var(--v-accent);font-weight:800}
+html.d25-phone .v25-selbar .sel-n{flex:none;min-width:28px;text-align:center;font-size:var(--v-t-m,16px);font-weight:800;color:var(--v-accent)}
+html.d25-phone .v25-selbar .sel-n span{display:none}
+html.d25-phone .v25-selbar .sel-acts{margin-left:auto}

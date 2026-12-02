@@ -356,7 +356,12 @@ const DriveCopy = (() => {
     return Object.keys(pend);
   }
   const mbOf = ids => Math.max(1, Math.round(ids.reduce((a, id) => a + (pend[id] && pend[id].d ? pend[id].d * 0.016 : 4), 0)));
-  function mode() { return opt.dl || 'ask'; } // (nothing is downloaded until you say so)
+  // Nothing comes down on its own: only when you say «Descargar ahora» (this session). The old
+  // automatic modes («Solo con WiFi» / «También con datos») filled the phone with downloads when it
+  // found songs pending (the user: «se ha empezado a descargar un montón de cosas, me va a petar el
+  // almacenamiento»): they're «Preguntar» now.
+  if (opt.dl === 'wifi' || opt.dl === 'data') { opt.dl = 'ask'; try { saveAll(); } catch {} }
+  function mode() { return opt.dl === 'never' ? 'never' : 'ask'; }
   function tick() {
     hookUp();
     if (!on()) { paint(); return; }
@@ -365,10 +370,12 @@ const DriveCopy = (() => {
     if (!total0 || total0 < ids.length) total0 = ids.length;
     const m = metered();
     if (m === null || opt.paused || mode() === 'never') { paint(); return; }
-    if (!forceNow && (mode() === 'ask' || (m && mode() !== 'data'))) {
-      // never downloads on its own until you've said so: «Preguntar» (the default) asks once per
-      // session on any network; «Solo con WiFi» waits for it
-      if (mode() === 'ask' && !askedNow) ask(ids);
+    if (!forceNow) {
+      // never downloads on its own, and the question doesn't jump out by itself either (a sheet that
+      // appeared under your finger while you played a song took the tap as «Descargar ahora» and
+      // everything came down, on mobile data). The little badge says there are some; you decide on
+      // the plugin's page.
+      if (mode() === 'ask' && !askedNow) { askedNow = true; badge(); }
       paint();
       return;
     }
@@ -412,11 +419,19 @@ const DriveCopy = (() => {
   if (document.readyState === 'loading') addEventListener('DOMContentLoaded', hookUp); else setTimeout(hookUp, 0);
 
   function setMode(v) { opt.dl = v; saveAll(); changed(); tick(); }
+  // «Descargar ahora»: on mobile data, a second tap (it can be a lot of MB)
+  let dataOk = 0;
   function now() {
     if (!navigator.onLine) { ZT.toast(t('Para descargarlas hace falta internet')); return; }
+    const ids = pendingIds();
+    if (metered() && Date.now() - dataOk > 8000) { dataOk = Date.now(); ZT.toast(L3(`Estás con datos móviles: son ≈${mbOf(ids)} MB. Vuelve a pulsar para descargar igualmente`, `You're on mobile data: it's ≈${mbOf(ids)} MB. Tap again to download anyway`, `Estàs amb dades mòbils: són ≈${mbOf(ids)} MB. Torna a prémer per descarregar igualment`), 5000); return; }
     opt.paused = false; forceNow = true; saveAll(); tick();
   }
-  function pause(v = true) { opt.paused = !!v; if (v) forceNow = false; saveAll(); changed(); if (!v) tick(); }
+  function pause(v = true) {
+    opt.paused = !!v;
+    if (v) { forceNow = false; try { YouTube.cancel?.(Object.keys(pend)); } catch {} }
+    saveAll(); changed(); if (!v) tick();
+  }
 
   // the question, once: a sheet (2.5) or a card (Legacy)
   function ask(ids) {
@@ -426,13 +441,13 @@ const DriveCopy = (() => {
     const q = L3(`En tu otro aparato tenías ${n} ${n === 1 ? 'canción descargada' : 'canciones descargadas'} que aquí no están (≈${mb} MB). ¿Las descargo aquí también?`,
       `On your other device you had ${n} downloaded ${n === 1 ? 'song' : 'songs'} that aren't here (≈${mb} MB). Download them here too?`,
       `A l'altre aparell tenies ${n} ${n === 1 ? 'cançó descarregada' : 'cançons descarregades'} que aquí no hi són (≈${mb} MB). Les descarrego aquí també?`);
-    const pickIt = (v, close) => { close(); asking = false; if (v === 'data') forceNow = true; else opt.dl = v; saveAll(); changed(); tick(); };
+    const pickIt = (v, close) => { close(); asking = false; if (v === 'data') forceNow = true; else if (v === 'never') opt.dl = 'never'; saveAll(); changed(); tick(); };
     const body = (b, close) => {
       b.classList.add('dc-ask');
       const v25 = !!b.closest('.v-sheet');
-      b.innerHTML = `<p class="dc-q">${esc(q)}</p><div class="dc-btns"><button type="button" class="${v25 ? 'v-btn' : 'pill'}" data-dca="data">${esc(t('Descargar ahora'))}</button><button type="button" class="${v25 ? 'v-btn ghost' : 'btn'}" data-dca="wifi">${esc(t('Solo con WiFi, automáticamente'))}</button><button type="button" class="${v25 ? 'v-btn ghost' : 'btn'}" data-dca="never">${esc(t('No descargar'))}</button></div>`;
+      b.innerHTML = `<p class="dc-q">${esc(q)}</p><div class="dc-btns"><button type="button" class="${v25 ? 'v-btn' : 'pill'}" data-dca="data">${esc(t('Descargar ahora'))}</button><button type="button" class="${v25 ? 'v-btn ghost' : 'btn'}" data-dca="later">${esc(t('Ahora no'))}</button><button type="button" class="${v25 ? 'v-btn ghost' : 'btn'}" data-dca="never">${esc(t('No volver a preguntar'))}</button></div>`;
       b.querySelector('[data-dca=data]').onclick = () => pickIt('data', close);
-      b.querySelector('[data-dca=wifi]').onclick = () => pickIt('wifi', close);
+      b.querySelector('[data-dca=later]').onclick = () => pickIt('later', close);
       b.querySelector('[data-dca=never]').onclick = () => pickIt('never', close);
     };
     if (document.documentElement.classList.contains('d25') && typeof V25 !== 'undefined' && V25.sheet) {
@@ -467,16 +482,15 @@ const DriveCopy = (() => {
     if (opt.paused) return L3('En pausa', 'Paused', 'En pausa');
     const m = metered();
     if (m === null) return L3('Sin conexión: seguirá sola', 'Offline: it will carry on by itself', 'Sense connexió: continuarà sola');
-    if (m && mode() !== 'data') return L3('Esperando a la WiFi', 'Waiting for WiFi', 'Esperant la WiFi');
-    return L3('Empezarán enseguida', 'Starting shortly', 'Començaran de seguida');
+    return forceNow ? L3('Empezarán enseguida', 'Starting shortly', 'Començaran de seguida') : L3('Solo se descargan si le das a «Descargar ahora»', 'They only download if you tap «Download now»', 'Només es descarreguen si prems «Descarregar ara»');
   }
   function rows() {
     const n = lastLib || { local: 0, yt: 0, sp: 0, sc: 0, covers: 0 };
     const p = progress(), mb = mbOf(p.ids);
     const box = (v, s) => `<span><b>${v}</b><small>${esc(t(s))}</small></span>`;
-    const seg = ['ask', 'wifi', 'data', 'never'].map(v => `<button type="button" data-dc-dl="${v}" class="${mode() === v ? 'sel' : ''}" aria-pressed="${mode() === v}">${esc(t(v === 'wifi' ? 'Solo con WiFi' : v === 'data' ? 'También con datos' : v === 'never' ? 'No descargar' : 'Preguntar'))}</button>`).join('');
+    const seg = ['ask', 'never'].map(v => `<button type="button" data-dc-dl="${v}" class="${mode() === v ? 'sel' : ''}" aria-pressed="${mode() === v}">${esc(t(v === 'never' ? 'No preguntar' : 'Preguntar'))}</button>`).join('');
     return `<div class="dc-sec" data-plugin="gdrive"><h3>${esc(t('Copia de tu biblioteca'))}</h3>
-      <p class="set-hint">${esc(t('Tu Drive guarda qué canciones tienes, de dónde es cada una y de dónde sale la portada que escogiste (solo el enlace), sin subir ni los archivos de música ni las imágenes. En un aparato nuevo todo vuelve tal cual y en el mismo orden: las de YouTube, Spotify y SoundCloud suenan desde internet, y las tuyas se buscan en YouTube y se descargan solas cuando hay WiFi.'))}</p>
+      <p class="set-hint">${esc(t('Tu Drive guarda qué canciones tienes, de dónde es cada una y de dónde sale la portada que escogiste (solo el enlace), sin subir ni los archivos de música ni las imágenes. En un aparato nuevo todo vuelve tal cual y en el mismo orden: las de YouTube, Spotify y SoundCloud suenan desde internet, y las tuyas se buscan en YouTube y se descargan solo si tú lo pides.'))}</p>
       <div class="gdp-stats dc-stats">${box(n.local, 'tuyas (descargadas)')}${box(n.yt, 'de YouTube')}${box(n.sp, 'de Spotify')}${box(n.sc, 'de SoundCloud')}${box(n.covers, 'portadas elegidas')}${box(p.ids.length, 'por descargar aquí')}</div>
       <div class="row dc-dl"><span>${esc(t('Pendientes de descargar'))}<small class="dc-st">${esc(stateText(p))}${p.ids.length && !p.going.length ? ` · ${p.ids.length} · ≈${mb} MB` : ''}</small>${p.going.length ? `<i class="dc-bar" role="progressbar" aria-valuenow="${p.pct}" aria-valuemin="0" aria-valuemax="100"><i style="width:${Math.round(100 * (p.done + p.pct / 100) / Math.max(1, p.total))}%"></i></i>` : ''}</span>
         <span class="dc-btns">${p.ids.length ? `<button class="pill" data-dc="now" ${p.going.length && !opt.paused ? 'disabled' : ''}>${esc(t('Descargar ahora'))}</button><button class="btn" data-dc="${opt.paused ? 'resume' : 'pause'}">${esc(t(opt.paused ? 'Seguir' : 'Pausar'))}</button>` : ''}</span></div>
@@ -552,9 +566,9 @@ const DriveCopy = (() => {
 
 I18N.add?.({
   'Copia de tu biblioteca': ['Copy of your library', 'Còpia de la teva biblioteca'],
-  'Tu Drive guarda qué canciones tienes, de dónde es cada una y de dónde sale la portada que escogiste (solo el enlace), sin subir ni los archivos de música ni las imágenes. En un aparato nuevo todo vuelve tal cual y en el mismo orden: las de YouTube, Spotify y SoundCloud suenan desde internet, y las tuyas se buscan en YouTube y se descargan solas cuando hay WiFi.':
-    ['Your Drive keeps which songs you have, where each one comes from and where the cover you chose comes from (just the link), without uploading the music files or the images. On a new device everything comes back as it was and in the same order: YouTube, Spotify and SoundCloud songs play from the internet, and your own are looked for on YouTube and download by themselves on WiFi.',
-      'El teu Drive desa quines cançons tens, d’on és cadascuna i d’on surt la portada que vas triar (només l’enllaç), sense pujar ni els fitxers de música ni les imatges. En un aparell nou tot torna tal com era i en el mateix ordre: les de YouTube, Spotify i SoundCloud sonen des d’internet, i les teves es busquen a YouTube i es descarreguen soles quan hi ha WiFi.'],
+  'Tu Drive guarda qué canciones tienes, de dónde es cada una y de dónde sale la portada que escogiste (solo el enlace), sin subir ni los archivos de música ni las imágenes. En un aparato nuevo todo vuelve tal cual y en el mismo orden: las de YouTube, Spotify y SoundCloud suenan desde internet, y las tuyas se buscan en YouTube y se descargan solo si tú lo pides.':
+    ['Your Drive keeps which songs you have, where each one comes from and where the cover you chose comes from (just the link), without uploading the music files or the images. On a new device everything comes back as it was and in the same order: YouTube, Spotify and SoundCloud songs play from the internet, and your own are looked for on YouTube and only download if you ask.',
+      'El teu Drive desa quines cançons tens, d’on és cadascuna i d’on surt la portada que vas triar (només l’enllaç), sense pujar ni els fitxers de música ni les imatges. En un aparell nou tot torna tal com era i en el mateix ordre: les de YouTube, Spotify i SoundCloud sonen des d’internet, i les teves es busquen a YouTube i només es descarreguen si tu ho demanes.'],
   'tuyas (descargadas)': ['yours (downloaded)', 'teves (descarregades)'],
   'de YouTube': ['from YouTube', 'de YouTube'],
   'de Spotify': ['from Spotify', 'de Spotify'],
@@ -574,6 +588,7 @@ I18N.add?.({
   'Ahora con datos': ['Now with mobile data', 'Ara amb dades'],
   'Descargar ahora': ['Download now', 'Descarrega ara'],
   'Solo con WiFi, automáticamente': ['Only on WiFi, automatically', 'Només amb WiFi, automàticament'],
+  'Ahora no': ['Not now', 'Ara no'], 'No volver a preguntar': ['Don\'t ask again', 'No tornis a preguntar'], 'No preguntar': ['Don\'t ask', 'No preguntar'],
   'No descargar': ['Don\'t download', 'No descarreguis'],
   'Con WiFi, automáticamente': ['On WiFi, automatically', 'Amb WiFi, automàticament'],
   'Para descargarlas hace falta internet': ['You need the internet to download them', 'Per descarregar-les cal internet'],

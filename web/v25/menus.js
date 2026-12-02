@@ -200,6 +200,8 @@
       !isCur ? { icon: 'play', label: 'Reproducir', run: () => o.play ? o.play(tr) : Mix.playTrack(tr) } : null,
       !isCur ? { icon: 'next', label: 'Reproducir a continuación', run: () => { Mix.playNext(tr); Mix.toast(t('La siguiente de la cola')); } } : null,
       { icon: 'queueEnd', label: 'Añadir a la cola', run: () => { Mix.enqueue(tr); Mix.toast(t('Al final de la cola')); } },
+      // several at once: this one ticked, then a tap on the others (select.js)
+      V25.select ? { icon: 'check', label: 'Seleccionar', hint: 'varias a la vez', run: () => { const el = anchor instanceof Element ? anchor : anchor?.target instanceof Element ? anchor.target : null; V25.select.start(tr.id, el?.closest?.('.lv-row') || document.querySelector(`#v25 .lv-row[data-track="${CSS.escape(tr.id)}"]`)); } } : null,
       { sep: true },
       { icon: 'addList', label: 'Añadir a una playlist', sub: () => addItems([tr]) },
       { icon: 'heart', label: liked ? 'Quitar de Me gusta' : 'Añadir a Me gusta', on: liked, run: () => { Mix.toggleLike(tr); Mix.haptic('like'); Mix.toast(liked ? t('Quitada de Me gusta') : t('Añadida a Me gusta')); } },
@@ -220,7 +222,7 @@
       isYT || isSC
         ? (!tr.tmp ? { icon: 'trash', label: 'Quitar de MixUp', danger: true, run: async () => { if (await confirm({ title: `${t('¿Quitar')} «${tr.title}»?`, text: 'Sale de tu música, de tus playlists y de Me gusta.', ok: 'Quitar', danger: true })) Mix.deleteTracks([tr]); } } : null)
         : { icon: 'hide', label: 'Quitar de MixUp', hint: 'el archivo se queda', run: async () => { if (await confirm({ title: `${t('¿Quitar')} «${tr.title}» ${t('de MixUp')}?`, text: 'El archivo no se borra: puedes volver a traerla desde Ajustes.', ok: 'Quitar' })) Mix.removeTracks([tr]); } },
-      !isYT && !isSC && !Mix.android ? { icon: 'trash', label: 'Borrar del disco…', danger: true, run: () => Mix.deleteTracks([tr]) } : null,
+      !isYT && !isSC ? { icon: 'trash', label: Mix.android ? 'Borrar del móvil…' : 'Borrar del disco…', danger: true, run: () => Mix.deleteTracks([tr]) } : null,
       { icon: 'more', label: 'Más…', run: () => Mix.songMenu(tr, anchor && anchor.target instanceof Element ? anchor.target : anchor instanceof Element ? anchor : null) },
     ];
     Mix.haptic('select');
@@ -251,7 +253,7 @@
         if (!await confirm({ title: `${t('¿Quitar')} «${name}» ${t('de MixUp')}?`, text: files.length ? 'Los archivos no se borran: puedes volver a traerlas desde Ajustes.' : 'Sale de tu música, de tus playlists y de Me gusta.', ok: 'Quitar', danger: !files.length })) return;
         await Mix.forgetTracks(list); after && after();
       } },
-      files.length && !Mix.android ? { icon: 'trash', label: 'Borrar del disco…', danger: true, run: () => Mix.deleteTracks(files) } : null,
+      files.length ? { icon: 'trash', label: Mix.android ? 'Borrar del móvil…' : 'Borrar del disco…', danger: true, run: () => Mix.deleteTracks(files) } : null,
     ];
   }
   function groupMenu(kind, key, anchor) {
@@ -378,7 +380,7 @@
     'Descargar (sin internet)': ['Download (offline)', 'Descarrega (sense internet)'],
     'Quitar de MixUp': ['Remove from MixUp', 'Treu de MixUp'],
     'el archivo se queda': ['the file stays', 'el fitxer es queda'],
-    'Borrar del disco…': ['Delete from disk…', 'Esborra del disc…'],
+    'Borrar del disco…': ['Delete from disk…', 'Esborra del disc…'], 'varias a la vez': ['several at once', 'diverses alhora'], 'Borrar del móvil…': ['Delete from phone…', 'Esborra del mòbil…'],
     'Más…': ['More…', 'Més…'],
     'Guardar en tu música': ['Save to your music', 'Desa a la teva música'],
     'Guardada en tu música': ['Saved to your music', 'Desada a la teva música'],
