@@ -48,6 +48,9 @@ class LocalServer {
     private final ExecutorService covers = ServerGuard.slowPool("zentor-cover", 4, 600); // (a long queue: a list with hundreds of covers asks for them at once, and the ones scrolled past still finish and stay cached)
     private ServerGuard guard;
     int port;
+    // the songs' own door: a second port that only serves /audio/ (see start)
+    private ServerGuard mediaGuard;
+    volatile int mediaPort;
 
     LocalServer(Context ctx, MusicLibrary lib, String token) {
         this.ctx = ctx.getApplicationContext();
@@ -71,10 +74,28 @@ class LocalServer {
         guard = new ServerGuard(InetAddress.getByName("127.0.0.1"), PORT, this::handle);
         port = guard.start();
         google.port = port; // (Google's redirect comes back here)
+        // The songs come through a port of their own. The WebView opens at most 6
+        // connections to each address (host + port): with the screen off, when
+        // requests to the API (Drive, YouTube, covers…) held all 6, the next
+        // song's /audio/ waited behind them and never started («canción atascada
+        // rs=0», «el servidor no responde», until MixUp was closed). On its own
+        // port the music never queues behind anything. If it can't be opened,
+        // everything goes on as before through the main port.
+        try {
+            mediaGuard = new ServerGuard(InetAddress.getByName("127.0.0.1"), 0, this::handleMedia);
+            mediaPort = mediaGuard.start();
+        } catch (Exception e) {
+            mediaPort = 0;
+            Diag.log("servidor: sin puerto propio para las canciones (" + e.getClass().getSimpleName() + ")");
+        }
     }
+
+    /** What the page knows about the songs' port (0: none, use the main one). */
+    String serverState() { return (guard != null ? guard.describe() : "-") + (mediaGuard != null ? " · canciones: " + mediaGuard.describe() : ""); }
 
     void stop() {
         if (guard != null) guard.stop();
+        if (mediaGuard != null) mediaGuard.stop();
         pool.shutdownNow();
         slow.shutdownNow();
         covers.shutdownNow();
@@ -102,7 +123,51 @@ class LocalServer {
                 return;
             }
             if (!authorized(r)) { send(out, 403, "text/plain", "forbidden".getBytes()); return; }
+            ServerGuard.label(r.path, limitFor(r));
             route(r, out);
+        } catch (Exception ignored) {
+        }
+    }
+
+    /**
+     * How long a request may go without sending anything before it's cut off
+     * (ServerGuard.label). Most answer in a moment or stream; whatever waits for
+     * the internet has its own deadline well under this. The few that are slow on
+     * purpose (yt-dlp's puzzle, downloading a whole song ahead, uploads, Drive)
+     * get longer.
+     */
+    private static long limitFor(Request r) {
+        String p = r.path;
+        if (p.equals("/api/jsrun") || p.equals("/api/upload")) return 10 * 60_000L;
+        if ((p.startsWith("/ytaudio/") || p.startsWith("/ytvideo/")) && r.query.contains("prep=")) return 5 * 60_000L;
+        if (p.startsWith("/api/google")) return 3 * 60_000L;
+        return 45_000L;
+    }
+
+    /** The songs' port: only /audio/ (not SoundCloud's), for the page on the main port. */
+    private void handleMedia(Socket sock, OutputStream out) {
+        try {
+            InputStream in = new BufferedInputStream(sock.getInputStream());
+            Request r = parse(in);
+            if (r == null) return;
+            // (the <audio> asks with crossorigin="use-credentials": for the Web Audio
+            // effects to hear it, it has to be allowed in by name, cookie included)
+            String origin = r.headers.get("origin");
+            String cors = origin != null && origin.equals("http://127.0.0.1:" + port)
+                    ? "Access-Control-Allow-Origin: " + origin + "\r\nAccess-Control-Allow-Credentials: true\r\nVary: Origin\r\n" : "";
+            if (r.method.equals("OPTIONS")) {
+                out.write(("HTTP/1.1 204 No Content\r\n" + cors + "Access-Control-Allow-Methods: GET, HEAD\r\nAccess-Control-Allow-Headers: range\r\nAccess-Control-Max-Age: 600\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").getBytes(StandardCharsets.UTF_8));
+                out.flush();
+                return;
+            }
+            boolean ok = authorized(r);
+            if (!ok || !r.path.startsWith("/audio/") || r.path.startsWith("/audio/sc-")) {
+                out.write(("HTTP/1.1 " + (ok ? "404 Not Found" : "403 Forbidden") + "\r\n" + cors + "Content-Length: 0\r\nConnection: close\r\n\r\n").getBytes(StandardCharsets.UTF_8));
+                out.flush();
+                return;
+            }
+            ServerGuard.label("canción " + r.path, 45_000L);
+            audio(r, out, r.path.substring(7), cors);
         } catch (Exception ignored) {
         }
     }
@@ -189,7 +254,7 @@ class LocalServer {
         } else if (path.equals("/api/suggest")) {
             send(out, 200, "application/json; charset=utf-8", SpotifySearch.suggest(param(r, "q").trim(), param(r, "hl")).toString().getBytes(StandardCharsets.UTF_8));
         } else if (path.startsWith("/audio/")) {
-            audio(r, out, path.substring(7));
+            audio(r, out, path.substring(7), "");
         } else if (path.equals("/api/jsrun") && r.method.equals("POST")) {
             // yt-dlp's JavaScript puzzle (zentor_jsc plugin → JsRun)
             byte[] b = body(r, 16 * 1024 * 1024);
@@ -998,11 +1063,11 @@ class LocalServer {
     }
 
     /** Streams a song, honouring Range so seeking works. */
-    private void audio(Request r, OutputStream out, String id) throws IOException {
+    private void audio(Request r, OutputStream out, String id, String cors) throws IOException {
         MusicLibrary.Song s = lib.get(id);
-        if (s == null) { send(out, 404, "text/plain", new byte[0]); return; }
+        if (s == null) { notFound(out, cors); return; }
         ParcelFileDescriptor pfd = ctx.getContentResolver().openFileDescriptor(s.uri, "r");
-        if (pfd == null) { send(out, 404, "text/plain", new byte[0]); return; }
+        if (pfd == null) { notFound(out, cors); return; }
         // closing this stream also closes the descriptor
         try (FileInputStream fin = new ParcelFileDescriptor.AutoCloseInputStream(pfd)) {
             long size = pfd.getStatSize();
@@ -1020,13 +1085,14 @@ class LocalServer {
                 } catch (NumberFormatException ignored) {}
             }
             if (start > end || start >= size) {
-                String h = "HTTP/1.1 416 Range Not Satisfiable\r\nContent-Range: bytes */" + size + "\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+                String h = "HTTP/1.1 416 Range Not Satisfiable\r\n" + cors + "Content-Range: bytes */" + size + "\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
                 out.write(h.getBytes());
                 return;
             }
             long len = end - start + 1;
             StringBuilder h = new StringBuilder();
             h.append(partial ? "HTTP/1.1 206 Partial Content\r\n" : "HTTP/1.1 200 OK\r\n");
+            h.append(cors);
             h.append("Content-Type: ").append(s.mime).append("\r\n");
             h.append("Accept-Ranges: bytes\r\n");
             h.append("Content-Length: ").append(len).append("\r\n");
@@ -1046,6 +1112,12 @@ class LocalServer {
                 left -= n;
             }
         }
+        out.flush();
+    }
+
+    private static void notFound(OutputStream out, String cors) throws IOException {
+        if (cors.isEmpty()) { send(out, 404, "text/plain", new byte[0]); return; }
+        out.write(("HTTP/1.1 404 Not Found\r\n" + cors + "Content-Length: 0\r\nConnection: close\r\n\r\n").getBytes(StandardCharsets.UTF_8));
         out.flush();
     }
 

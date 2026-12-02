@@ -60,6 +60,21 @@ const ANDROID = /MixUpAndroid/.test(navigator.userAgent);
 // phone: a line in the app's diary (Ajustes → Móvil → Informe de fallos), to
 // find out why the music sometimes stops with the screen off. No song names
 const diag = m => { if (ANDROID) try { MixUpAndroid.diag?.(String(m).slice(0, 300)); } catch {} };
+// Phone: the songs come through a port of their own (LocalServer.handleMedia).
+// The WebView opens at most 6 connections to each address; with the screen off,
+// requests to the API waiting on the internet could hold all 6 and the next
+// song's /audio/ queued behind them for minutes («canción atascada rs=0», «el
+// servidor no responde»). On its own port the music never waits for anything.
+// (crossorigin with the cookie: the Web Audio effects can hear it.) Empty: the
+// page's own address, as on the PC, and as a fallback if that port fails.
+let mediaBase = (() => {
+  if (!ANDROID) return '';
+  try { const p = +(MixUpAndroid.mediaPort?.() || 0); return p > 0 && p !== +location.port ? `http://127.0.0.1:${p}` : ''; } catch { return ''; }
+})();
+if (mediaBase) for (const d of decks) if (!d.isYT) d.crossOrigin = 'use-credentials';
+const audioURL = id => (String(id).startsWith('sc-') ? '' : mediaBase) + '/audio/' + id;
+// (the song a deck has open, by its address: through either port)
+const isAudioOf = (d, id) => String(d.getAttribute('src') || '').split('?')[0].endsWith('/audio/' + id);
 if (ANDROID) {
   addEventListener('error', e => diag('error: ' + (e.message || e.type) + ' @' + (e.filename || '').split('/').pop() + ':' + (e.lineno || 0)));
   addEventListener('unhandledrejection', e => diag('promesa: ' + (e.reason && (e.reason.message || e.reason) || '?')));
@@ -655,7 +670,7 @@ const Fx = (() => {
       store.set('gains2', gains);
       // measured only now: for the next time. Changing it with the song already
       // playing is the volume moving by itself in the middle of it
-      if (String(d.getAttribute('src') || '').startsWith('/audio/' + t.id) && (d.currentTime || 0) < 0.8 && !d.played?.length) { d.norm = a.gain; apply(); }
+      if (isAudioOf(d, t.id) && (d.currentTime || 0) < 0.8 && !d.played?.length) { d.norm = a.gain; apply(); }
     });
   }
   // the next song's loudness measured ahead (PC, while the one before plays), so
@@ -918,7 +933,7 @@ const djHeld = () => !!(djPrep && djPrep.held);
 // (with the DJ on, a YouTube song comes whole, not «bajando mientras suena»:
 // the DJ has to know its length and jump inside it to mix on the beat, and a
 // stream still arriving can't be jumped into, so the two ended up out of step)
-const srcFor = (t, whole = !!Settings.get().dj) => t.yt ? YouTube.url(t.yt, whole) : '/audio/' + t.id;
+const srcFor = (t, whole = !!Settings.get().dj) => t.yt ? YouTube.url(t.yt, whole) : audioURL(t.id);
 function resetDeck(d) {
   if (d.isYT) return;
   d.playbackRate = 1;
@@ -2199,7 +2214,7 @@ on('error', () => {
   const at = audio.currentTime || store.get('time', 0), d = audio, id = t.id;
   const retry = ms => setTimeout(() => {
     if (cur()?.id !== id || audio !== d) return;
-    d.src = '/audio/' + id + '?r=' + Date.now();
+    d.src = audioURL(id) + '?r=' + Date.now();
     if (at) seekOnLoad(d, at);
     if (!userPaused) { markStarting(); d.play().catch(() => { starting = false; }); }
   }, ms);
@@ -2210,11 +2225,15 @@ on('error', () => {
   // song again, waiting longer each time, never skipping. It's there (200/206)
   // and still won't play: broken, straight on. Gone (404…): straight on.
   const code = audio.error ? audio.error.code : 0, media = code === 3 || code === 4;
+  const viaMedia = !!mediaBase && String(d.getAttribute('src') || '').startsWith(mediaBase);
   errTries++;
   const probe = window.MediaGuard ? MediaGuard.probe('/audio/' + id) : Promise.resolve('ok');
   probe.then(st => {
     if (cur()?.id !== id || audio !== d) return;
-    diag(`error de audio ${code}: el servidor dice ${st} (intento ${errTries})`);
+    diag(`error de audio ${code}: el servidor dice ${st} (intento ${errTries})${viaMedia ? ' · por el puerto de las canciones' : ''}`);
+    // the song is fine through the page's own address and failed through the
+    // songs' port: from now on, through the page's address (as before)
+    if (viaMedia && st === 'ok' && mediaBase) { mediaBase = ''; diag('canciones: su puerto falla, van por el principal'); }
     if (st === 'down' || (st === 'error' && errTries <= 4)) {
       const wait = Math.min(15000, 1000 * 2 ** Math.min(errTries - 1, 4));
       toast('MixUp no responde: vuelvo a intentarlo…', Math.max(2500, Math.min(wait, 5000)));
@@ -2307,7 +2326,10 @@ on('playing', () => { errTries = 0; });
     const limit = (t.yt ? 50000 : 12000) * (t.yt && Settings.get().dj ? 2 : 1);
     if (now - since < limit) return;
     since = now;
-    diag(`canción atascada (${tries ? 'la siguiente' : 'se pide otra vez'}): ${audio.isYT ? 'yt' : 'deck'} rs=${audio.readyState} src=${audio.getAttribute('src') ? 1 : 0} err=${audio.error?.code || 0} dj=${djPrep ? (djPrep.committed ? 'c' : 'p') : 0} t=${tm.toFixed(1)}`);
+    diag(`canción atascada (${tries ? 'la siguiente' : 'se pide otra vez'}): ${audio.isYT ? 'yt' : 'deck'} rs=${audio.readyState} src=${audio.getAttribute('src') ? (mediaBase && String(audio.getAttribute('src')).startsWith(mediaBase) ? 'p' : 1) : 0} err=${audio.error?.code || 0} dj=${djPrep ? (djPrep.committed ? 'c' : 'p') : 0} t=${tm.toFixed(1)}`);
+    // (what the server is doing right now, asked without going through HTTP: a request
+    // of the WebView that never got there, or one waiting there)
+    if (ANDROID) try { diag('servidor: ' + (MixUpAndroid.serverState?.() || '?')); } catch {}
     if (djPrep) djAbort();
     if (tries++ < 1) { showMeta(t); cutTo(t, 0, true); return; }
     // a song of your own that doesn't come: MixUp stuck, or the song? (stuck:

@@ -985,6 +985,10 @@ public class MainActivity extends Activity {
             return m.toLowerCase().startsWith(b.toLowerCase()) || b.isEmpty() ? m : b.substring(0, 1).toUpperCase() + b.substring(1) + " " + m;
         }
 
+        // the songs' own port (LocalServer.handleMedia; 0: through the main one)
+        @JavascriptInterface public int mediaPort() { LocalServer s = server; return s != null ? s.mediaPort : 0; }
+        // the server's requests running now, for the diary when a song doesn't come
+        @JavascriptInterface public String serverState() { LocalServer s = server; return s != null ? s.serverState() : "sin servidor"; }
         @JavascriptInterface public String consumeShared() { String s = shared; shared = null; return s == null ? "" : s; }
         @JavascriptInterface public boolean consumeAutoplay() { boolean a = autoplay; autoplay = false; return a; }
         /** The version just installed by an update, once ("" otherwise). */

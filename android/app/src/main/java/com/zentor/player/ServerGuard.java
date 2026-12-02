@@ -165,15 +165,54 @@ final class ServerGuard {
     private void serve(Socket s) {
         Conn c = new Conn(s);
         conns.add(c);
+        CUR.set(c);
         try {
             s.setSoTimeout(30_000); // reads: the request line, headers and bodies
             c.out = new Watched(s.getOutputStream(), c);
             handler.handle(s, c.out);
         } catch (Throwable ignored) {
         } finally {
+            CUR.remove();
             conns.remove(c);
             closeQuietly(s);
         }
+    }
+
+    /*
+     * Requests that never answer. A handler that has been waiting for something
+     * (the internet, Drive, a file) without sending a byte for longer than its
+     * limit is cut off: until then it keeps one of the WebView's few connections
+     * to this server (6), and when they're all held like that the next song's
+     * /audio/ waits in the WebView and never even gets here (the diary: «canción
+     * atascada … rs=0», «el servidor no responde», with the screen off, and it
+     * stayed like that until MixUp was closed). The handler says what it is and
+     * how long it may take with label(); unlabelled ones aren't touched.
+     */
+    private static final ThreadLocal<Conn> CUR = new ThreadLocal<>();
+
+    /** The request this thread is serving: its path (for the diary) and how long it may go without sending anything. */
+    static void label(String what, long limitMs) {
+        Conn c = CUR.get();
+        if (c == null) return;
+        c.what = what;
+        c.moved = System.currentTimeMillis();
+        c.limit = limitMs;
+    }
+
+    /** The requests running now, for the diary: «path edad/sin moverse», the oldest first. */
+    String describe() {
+        long now = System.currentTimeMillis();
+        StringBuilder b = new StringBuilder();
+        java.util.List<Conn> l = new java.util.ArrayList<>(conns);
+        l.sort((x, y) -> Long.compare(x.since, y.since));
+        for (Conn c : l) {
+            if (b.length() > 0) b.append(", ");
+            b.append(c.what.isEmpty() ? "?" : c.what).append(' ').append((now - c.since) / 1000).append('s');
+            long w = c.writingSince;
+            if (w > 0) b.append(" escribiendo ").append((now - w) / 1000).append('s');
+            else b.append(" quieta ").append((now - c.moved) / 1000).append('s');
+        }
+        return l.size() + (b.length() > 0 ? ": " + b : "");
     }
 
     private static final class Waiting {
@@ -225,7 +264,11 @@ final class ServerGuard {
                 for (Conn c : conns) {
                     long since = c.writingSince;
                     if (since > 0 && now - since > STALL_MS) {
-                        log.accept("servidor: conexión parada " + (now - since) / 1000 + " s, se cierra");
+                        log.accept("servidor: conexión parada " + (now - since) / 1000 + " s, se cierra" + (c.what.isEmpty() ? "" : " (" + c.what + ")"));
+                        c.close();
+                    } else if (since == 0 && c.limit > 0 && now - c.moved > c.limit && !c.cut) {
+                        c.cut = true;
+                        log.accept("servidor: " + c.what + " sin responder " + (now - c.moved) / 1000 + " s, se corta");
                         c.close();
                     }
                 }
@@ -283,7 +326,12 @@ final class ServerGuard {
 
     private static final class Conn {
         final Socket s;
+        final long since = System.currentTimeMillis();
         volatile long writingSince; // 0: not inside a write
+        volatile String what = "";  // the request (label)
+        volatile long moved = since; // the last time it sent something (or was labelled)
+        volatile long limit;         // how long it may go without sending anything (0: no limit)
+        volatile boolean cut;
         Watched out;
         Conn(Socket s) { this.s = s; }
         void close() { closeQuietly(s); }
@@ -295,14 +343,14 @@ final class ServerGuard {
         Watched(OutputStream o, Conn c) { super(o); this.c = c; }
         @Override public void write(int b) throws IOException {
             c.writingSince = System.currentTimeMillis();
-            try { out.write(b); } finally { c.writingSince = 0; }
+            try { out.write(b); } finally { c.writingSince = 0; c.moved = System.currentTimeMillis(); }
         }
         @Override public void write(byte[] b, int off, int len) throws IOException {
             // in pieces, so «hasn't moved for STALL_MS» means that, not «a big write is slow»
             while (len > 0) {
                 int n = Math.min(len, 64 * 1024);
                 c.writingSince = System.currentTimeMillis();
-                try { out.write(b, off, n); } finally { c.writingSince = 0; }
+                try { out.write(b, off, n); } finally { c.writingSince = 0; c.moved = System.currentTimeMillis(); }
                 off += n;
                 len -= n;
             }
