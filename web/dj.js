@@ -1770,16 +1770,20 @@ const Dj = (() => {
           <div class="seg" data-dj-set="djStyle" data-auto aria-label="Estilo"><button data-v="soft">Suave</button><button data-v="party">Fiesta</button><button data-v="chill">Chill</button></div>
           <button class="djchip" id="djAutoSw" aria-pressed="false" title="DJ automático: decide él la potencia, los efectos, cuánto suena cada canción y cuánto dura cada mezcla">Auto</button>
         </div>
-        <button class="djtrz" data-dj="tr" id="djTrBtn" aria-label="Transiciones: elegir cuáles se usan y su intensidad"><span>Transiciones</span><small id="djTrSum"></small><i aria-hidden="true">›</i></button>
+        <button class="djtrz" data-dj="tr" id="djTrBtn" aria-label="Transiciones: elegir cuáles se usan y su intensidad"><span class="djtrz-ic" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke-width="2.2" stroke-linecap="round"><path d="M3 7h6c4 0 6 10 12 10" stroke="var(--pink)"/><path d="M3 17h6c4 0 6-10 12-10" stroke="var(--acid)"/></svg></span><span class="djtrz-tx"><b>Transiciones</b><small id="djTrSum"></small></span><i aria-hidden="true">›</i></button>
         <div id="djMain">
           <h4 class="djh">Lo que viene</h4>
           <div class="djnext" id="djNext"></div>
         </div>
         <div class="djpick djtr" id="djTr" hidden>
-          <div class="djpick-head"><b class="djtr-h">Transiciones</b><button class="ibtn" data-dj="trx" aria-label="Cerrar"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
-          <p class="djpick-hint">Elige cuáles puede usar el DJ y con cuánta fuerza. Las nuevas salen de vez en cuando en lugar del cambio de siempre; también con la Transformación puesta.</p>
-          <div class="djmrow"><span>Efectos nuevos</span><div class="seg" data-dj-set="djTrFreq"><button data-v="few">Pocos</button><button data-v="normal">Normal</button><button data-v="lots">Muchos</button></div></div>
-          <div class="djpick-list djtr-list" id="djTrList"></div>
+          <div class="djtr-top"><button class="ibtn djtr-back" data-dj="trx" aria-label="Volver"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><b class="djtr-h">Transiciones</b><button class="djtr-reset" data-dj="trreset">Restablecer</button></div>
+          <p class="djtr-intro">Cómo pasa el DJ de una canción a la siguiente. Toca una para encenderla o apagarla.</p>
+          <section class="djtr-sec">
+            <h5>¿Cuántos cambios llevan efecto?</h5>
+            <div class="seg djtr-freq" data-dj-set="djTrFreq"><button data-v="few">Pocos</button><button data-v="normal">Normal</button><button data-v="lots">Muchos</button></div>
+            <p class="djtr-note" id="djTrNote"></p>
+          </section>
+          <div id="djTrList"></div>
         </div>
         <div class="djpick" id="djPick" hidden>
           <div class="djpick-head"><input type="search" id="djQ" placeholder="Buscar en tu música" autocomplete="off" aria-label="Buscar una canción para la sesión"><button class="ibtn" data-dj="pickx" aria-label="Cerrar"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
@@ -1819,6 +1823,8 @@ const Dj = (() => {
       if (b.dataset.dj === 'pick') { openPick(); return; }
       if (b.dataset.dj === 'tr') { openTr(); return; }
       if (b.dataset.dj === 'trx') { closeTr(); return; }
+      if (b.dataset.dj === 'trreset') { trReset(); return; }
+      if (b.dataset.tra) { trSet(b.dataset.tra, { amt: +b.dataset.v }); paintTr(); ZT.haptic?.('select'); return; }
       if (b.dataset.tr) {
         const id = b.dataset.tr;
         if (id === 'smoothEnd') Settings.set({ smoothEnd: S().smoothEnd === false });
@@ -1844,6 +1850,7 @@ const Dj = (() => {
         ZT.haptic?.('tap');
         if (seg.dataset.djSet === 'djSource' && b.dataset.v === 'web' && ZT.cur()) { webFor = ''; webTry = ''; setTimeout(() => ZT.cur() && findWeb(ZT.cur()), 50); }
         if (seg.dataset.djSet === 'djBrain') brainChanged(b.dataset.v);
+        if (seg.dataset.djSet === 'djTrFreq') paintTr();
         if (seg.dataset.djSet === 'djTrFreq') { planCache.clear(); ZT.djChanged?.(); }
         paint(); changed();
         return;
@@ -1857,9 +1864,6 @@ const Dj = (() => {
     });
     let qT = 0;
     box.querySelector('#djQ').addEventListener('input', () => { clearTimeout(qT); qT = setTimeout(paintPick, 120); });
-    // intensity sliders: the number while dragging, saved when let go
-    box.querySelector('#djTrList').addEventListener('input', e => { const r = e.target.closest('[data-tra]'); if (r) { const o = r.parentElement.querySelector('output'); if (o) o.textContent = Math.round(+r.value * 100) + '%'; } });
-    box.querySelector('#djTrList').addEventListener('change', e => { const r = e.target.closest('[data-tra]'); if (r) trSet(r.dataset.tra, { amt: +r.value }); });
     const xf = box.querySelector('#djXf');
     xf.addEventListener('input', () => ZT.djManual('xf', +xf.value));
     // all the way to the new one and let go: the mix is done
@@ -2183,36 +2187,81 @@ const Dj = (() => {
   }
   // choosing a song: your library, the ones that fit best first
   const foldQ = x => String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-  // «Transiciones»: which moves, and how strong
+  // «Transiciones»: which moves, and how strong. A list in three groups (the usual ones, the effects that
+  // come now and then, the details), each move a card you tap to turn on or off, with a little drawing of
+  // how song A (pink) gives way to song B; the effects, how strong in three steps.
+  const TR_GROUPS = [
+    { h: 'Las de siempre', d: 'Las que usa normalmente. Deja al menos una encendida.', ids: ['blend', 'drop', 'fade', 'sweep'] },
+    { h: 'Efectos', d: 'Salen de vez en cuando en lugar de las de siempre.', ids: ['filter', 'gate', 'loop', 'tape', 'echo'] },
+    { h: 'Detalles', d: '', ids: ['cymbals', 'quick', 'smoothEnd'] },
+  ];
+  // (A in pink, B in green: a 48×24 drawing of each)
+  const TR_PIC = {
+    blend: '<path d="M2 6h22v12h22" stroke="var(--pink)"/><path d="M2 18h22V6h22" stroke="var(--acid)"/>',
+    drop: '<path d="M2 6h26c6 0 8 12 18 12" stroke="var(--pink)"/><path d="M2 21h32V4h12" stroke="var(--acid)"/>',
+    fade: '<path d="M2 6h10l24 12h10" stroke="var(--pink)"/><path d="M2 18h10l24-12h10" stroke="var(--acid)"/>',
+    sweep: '<path d="M2 6c4 0 4 3 8 3s4-3 8-1 4 8 8 10" stroke="var(--pink)"/><path d="M26 18h4c4 0 6-12 16-12" stroke="var(--acid)"/>',
+    filter: '<path d="M2 6h12c10 0 12 12 32 12" stroke="var(--pink)"/><path d="M2 18h12c10 0 12-12 32-12" stroke="var(--acid)"/>',
+    gate: '<path d="M2 6h8v12h6V6h6v12h6V6h18" stroke="var(--pink)" opacity=".9"/><path d="M10 18V6h6v12h6V6h6v12h6V6h12" stroke="var(--acid)" opacity=".7"/>',
+    loop: '<path d="M2 6h10l3 6 3-6 2 6 2-6 1.5 6 1.5-6 1 6 1-6h2v12h18" stroke="var(--pink)"/><path d="M29 18V6h17" stroke="var(--acid)"/>',
+    tape: '<path d="M2 6h12c8 0 10 4 14 12" stroke="var(--pink)"/><path d="M28 18h4V6h14" stroke="var(--acid)"/>',
+    echo: '<path d="M2 6h14l3 8 3-4 3 6 3-3 3 4 3-1" stroke="var(--pink)"/><path d="M28 18h4c4 0 6-12 14-12" stroke="var(--acid)"/>',
+    quick: '<path d="M2 6h22c3 0 3 12 3 12" stroke="var(--pink)"/><path d="M27 18V6h19" stroke="var(--acid)"/>',
+    cymbals: '<path d="M14 18l14-12v12z" stroke="var(--paper)" opacity=".75"/><path d="M28 18h2l3-3 2 2 3-3 2 2 3-3 3 3" stroke="var(--paper)" opacity=".5"/>',
+    smoothEnd: '<path d="M2 6h16c8 0 12 10 28 12" stroke="var(--pink)"/><path d="M16 18h4c6 0 8-12 26-12" stroke="var(--acid)"/>',
+  };
+  const TR_STEPS = [[0.3, 'Suave'], [0.6, 'Media'], [0.9, 'Fuerte']];
+  const trStep = amt => TR_STEPS.reduce((a, b) => Math.abs(b[0] - amt) < Math.abs(a[0] - amt) ? b : a)[0];
+  const freqLabel = () => ({ few: 'pocos', normal: 'normal', lots: 'muchos' })[S().djTrFreq || 'normal'] || 'normal';
   function trSummary() {
     if (!box) return;
     const main = TRS.filter(x => !x.extra), n = main.filter(x => trOn(x.id)).length;
-    box.querySelector('#djTrSum').textContent = tr(trOn('cymbals') ? '{n} de {m} · con platillos' : '{n} de {m}', { n, m: main.length });
+    const fx = TRS.filter(x => x.nu && trOn(x.id)).length;
+    box.querySelector('#djTrSum').textContent = tr(fx ? '{n} encendidas · efectos: {f}' : '{n} encendidas · sin efectos', { n, f: tr(freqLabel()) }) + (trOn('cymbals') ? ' · ' + tr('platillos') : '');
   }
   function openTr() {
     box.querySelector('#djTr').hidden = false;
+    box.querySelector('#djTrBtn').hidden = true;
     box.querySelector('#djMain').hidden = true; box.querySelector('#djActs').hidden = true;
     closePick(true);
     paintTr();
+    box.querySelector('#djTr').scrollIntoView?.({ block: 'nearest' });
   }
   function closeTr() {
     if (!box) return;
     box.querySelector('#djTr').hidden = true;
+    box.querySelector('#djTrBtn').hidden = false;
     box.querySelector('#djMain').hidden = false; box.querySelector('#djActs').hidden = !on();
     trSummary();
+  }
+  function trReset() {
+    Settings.set({ djTr: {}, djTrFreq: 'normal', smoothEnd: true });
+    planCache.clear(); changed(); window.ZT?.djChanged?.();
+    paintTr(); ZT.toast?.(tr('Transiciones como al principio'));
   }
   function paintTr() {
     if (!box) return;
     trSummary();
     const el = box.querySelector('#djTrList');
     if (box.querySelector('#djTr').hidden) return;
-    const row = (id, n, d, isOn, amt) => `<div class="djtr-row${isOn ? '' : ' is-off'}">
-      <div class="djtr-t"><b>${esc(n)}</b><small>${esc(d)}</small></div>
-      <button class="sw" role="switch" aria-checked="${isOn}" data-tr="${id}" aria-label="${esc(n)}"></button>
-      ${amt != null ? `<label class="djtr-amt"><span>Intensidad</span><input type="range" min="0" max="1" step="0.05" value="${amt}" style="--p:${Math.round(amt * 100)}%" data-tra="${id}" aria-label="Intensidad de ${esc(n)}"${isOn ? '' : ' disabled'}><output>${Math.round(amt * 100)}%</output></label>` : ''}
-    </div>`;
-    el.innerHTML = TRS.map(x => row(x.id, x.n + (x.nu ? '' : ''), x.d, trOn(x.id), x.amt != null ? trAmt(x.id) : null)).join('')
-      + row('smoothEnd', 'Final suave', 'Si una canción se va apagando al final, la mezcla empieza antes de que se apague (también sin el DJ)', S().smoothEnd !== false, null);
+    const fx = TRS.filter(x => x.nu && trOn(x.id)).length;
+    box.querySelector('#djTrNote').textContent = !fx ? tr('Ningún efecto encendido: siempre las de siempre.')
+      : tr(({ few: 'Más o menos 1 de cada 5 cambios.', normal: 'Más o menos 2 de cada 5 cambios.', lots: 'Más o menos 7 de cada 10 cambios.' })[S().djTrFreq || 'normal']);
+    box.querySelector('.djtr-freq').classList.toggle('dim', !fx);
+    const card = id => {
+      const x = id === 'smoothEnd' ? { id, n: 'Final suave', d: 'Si una canción se apaga al final, la mezcla empieza antes (también sin el DJ)' } : TR[id];
+      const isOn = id === 'smoothEnd' ? S().smoothEnd !== false : trOn(id);
+      const amt = x.amt != null ? trStep(trAmt(id)) : null;
+      return `<div class="djtr-card${isOn ? ' on' : ''}">
+        <button class="djtr-tg" data-tr="${id}" role="switch" aria-checked="${isOn}">
+          <svg class="djtr-pic" width="48" height="24" viewBox="0 0 48 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${TR_PIC[id] || ''}</svg>
+          <span class="djtr-tx"><b>${esc(x.n.replace(/ \(«shhh»\)/, ''))}</b><small>${esc(x.d)}</small></span>
+          <i class="djtr-chk" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></i>
+        </button>
+        ${amt != null && isOn ? `<div class="djtr-int" role="radiogroup" aria-label="Intensidad de ${esc(x.n)}">${TR_STEPS.map(([v, l]) => `<button data-tra="${id}" data-v="${v}" role="radio" aria-checked="${v === amt}" class="${v === amt ? 'sel' : ''}">${l}</button>`).join('')}</div>` : ''}
+      </div>`;
+    };
+    el.innerHTML = TR_GROUPS.map(g => `<section class="djtr-sec"><h5>${esc(g.h)}</h5>${g.d ? `<p class="djtr-note">${esc(g.d)}</p>` : ''}<div class="djtr-grid${g.ids.length === 3 ? ' three' : ''}">${g.ids.map(card).join('')}</div></section>`).join('');
     box.querySelectorAll('#djTr [data-dj-set] button').forEach(b => b.classList.toggle('sel', b.dataset.v === (S().djTrFreq || 'normal')));
   }
   function openPick() {

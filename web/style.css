@@ -2043,19 +2043,46 @@ html:not(.desk) .st-head .chips{grid-template-columns:repeat(3,1fr)}
 .djtrz span{font-family:var(--f-black);font-size:11px;letter-spacing:1.5px;text-transform:uppercase;color:var(--paper);flex:none}
 .djtrz small{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-family:var(--f-mono);font-size:11px;color:var(--muted)}
 .djtrz i{font-style:normal;font-size:18px;line-height:1;color:var(--acid)}
-.djtr-h{flex:1;font-family:var(--f-black);font-weight:400;font-size:12px;letter-spacing:2px;text-transform:uppercase;color:var(--pink)}
-.djtr .djmrow .seg{flex:none}
-.djtr-list{gap:2px;max-height:min(52vh,440px)}
-.djtr-row{display:grid;grid-template-columns:1fr auto;align-items:center;gap:4px 10px;padding:8px 6px;border-bottom:1px solid rgba(var(--paper-rgb),.07)}
-.djtr-row:last-child{border-bottom:0}
-.djtr-t{min-width:0}
-.djtr-t b{display:block;font-family:var(--f-cond);font-size:14px;font-weight:700;color:var(--paper)}
-.djtr-t small{display:block;font-size:12px;line-height:1.3;color:var(--muted)}
-.djtr-row.is-off .djtr-t b{color:var(--muted)}
-.djtr-amt{grid-column:1 / -1;display:flex;align-items:center;gap:8px;font-family:var(--f-mono);font-size:10px;letter-spacing:1px;text-transform:uppercase;color:var(--muted)}
-.djtr-amt input{flex:1;min-width:0;accent-color:var(--acid)}
-.djtr-amt output{width:36px;text-align:right;color:var(--paper)}
-.djtr-row.is-off .djtr-amt{opacity:.4}
+.djtrz{border-color:rgba(var(--paper-rgb),.14)}
+.djtrz-ic{display:grid;place-items:center;width:34px;height:34px;flex:none;border-radius:calc(var(--r) * .7);background:rgba(var(--paper-rgb),.06)}
+.djtrz-tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.djtrz-tx b{font-family:var(--f-black);font-weight:400;font-size:12px;letter-spacing:1.5px;text-transform:uppercase;color:var(--paper)}
+.djtrz-tx small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-family:var(--f-mono);font-size:11px;color:var(--muted)}
+.djtrz[hidden]{display:none}
+
+/* the list (opened from that row): groups of cards, each one a move you tap */
+.djtr{margin-top:6px}
+.djtrz-tx small{text-transform:none;letter-spacing:0;font-family:var(--f-mono)}
+.djtrz .djtrz-ic,.djtrz .djtrz-tx{font-family:inherit;letter-spacing:0;text-transform:none}
+.djtr-top{display:flex;align-items:center;gap:8px}
+.djtr-back{flex:none}
+.djtr-h{flex:1;font-family:var(--f-black);font-weight:400;font-size:13px;letter-spacing:2px;text-transform:uppercase;color:var(--paper)}
+.djtr-reset{flex:none;height:30px;padding:0 12px;border:1.5px solid rgba(var(--paper-rgb),.2);border-radius:999px;font-size:11px;font-weight:700;color:var(--muted)}
+.djtr-reset:hover{color:var(--paper);border-color:rgba(var(--paper-rgb),.4)}
+.djtr-intro{margin:6px 2px 4px;font-size:12px;line-height:1.35;color:var(--muted)}
+.djtr-sec{margin-top:14px}
+.djtr-sec h5{margin:0 0 6px;font-family:var(--f-black);font-weight:400;font-size:11px;letter-spacing:1.8px;text-transform:uppercase;color:var(--acid)}
+.djtr-note{margin:-2px 2px 8px;font-size:12px;line-height:1.35;color:var(--muted)}
+.djtr-sec > .djtr-note:last-child{margin:6px 2px 0}
+.djtr-freq{display:grid;grid-template-columns:repeat(3,1fr);width:100%;border-radius:var(--r)}
+.djtr-freq button{height:36px;font-size:12px}
+.djtr-freq.dim{opacity:.5}
+.djtr-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.djtr-card{display:flex;flex-direction:column;border:1.5px solid rgba(var(--paper-rgb),.12);border-radius:var(--r);background:rgba(var(--ink-rgb),.35);overflow:hidden;transition:border-color .15s,background .15s}
+.djtr-card.on{border-color:var(--acid);background:rgba(var(--acid-rgb),.08)}
+.djtr-tg{position:relative;flex:1;display:flex;flex-direction:column;align-items:flex-start;gap:6px;width:100%;padding:10px 10px 10px;text-align:left}
+.djtr-pic{display:block;flex:none;opacity:.45;transition:opacity .15s}
+.djtr-card.on .djtr-pic{opacity:1}
+.djtr-tx{display:flex;flex-direction:column;gap:2px;min-width:0;padding-right:14px}
+.djtr-tx b{font-family:var(--f-cond);font-size:14px;font-weight:700;line-height:1.15;color:var(--muted)}
+.djtr-card.on .djtr-tx b{color:var(--paper)}
+.djtr-tx small{font-size:11px;line-height:1.3;color:var(--muted)}
+.djtr-chk{position:absolute;top:8px;right:8px;display:grid;place-items:center;width:22px;height:22px;border-radius:50%;border:1.5px solid rgba(var(--paper-rgb),.3);color:transparent;transition:.15s}
+.djtr-card.on .djtr-chk{background:var(--acid);border-color:var(--acid);color:var(--on-acid)}
+.djtr-int{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;margin:0 8px 8px;padding:3px;border-radius:calc(var(--r) * .7);background:rgba(var(--paper-rgb),.06)}
+.djtr-int button{height:26px;min-width:0;padding:0 2px;border-radius:calc(var(--r) * .5);font-size:10.5px;font-weight:700;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.djtr-int button.sel{background:var(--acid);color:var(--on-acid)}
+.desk .djtr-grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
 /* the labels in the middle of the two decks: never wider than their space */
 .djx-lbl,.djx-sub{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .djx-sub{font-size:10px;letter-spacing:.3px}
