@@ -353,6 +353,88 @@
     return sh;
   }
 
+  /* ---------------- saving a long list, a little at a time ---------------- */
+  // V25.saveJob.start({ key, songs, name, mode: 'playlist' | 'music' }) → the job; V25.saveJob.get(key).
+  // The playlist (mode playlist) exists from the first moment (it shows in your playlists at once) and
+  // fills as the songs are found, in their order: YouTube and SoundCloud at once, Spotify found on
+  // YouTube three at a time. job: { key, name, mode, total, done, found, plId, state: 'run'|'done'|'stopped',
+  // stop(), on(fn) → off }. It goes on if you leave the page.
+  const jobs = new Map();
+  const saveJob = {
+    get: key => jobs.get(key) || null,
+    start(o) {
+      const old = jobs.get(o.key);
+      if (old && old.state === 'run') return old;
+      const subs = new Set();
+      const job = { key: o.key, name: o.name, mode: o.mode, total: o.songs.length, done: 0, found: 0, plId: '', state: 'run',
+        stop() { if (job.state === 'run') { job.state = 'stopped'; emit(); } }, on(f) { subs.add(f); return () => subs.delete(f); } };
+      const emit = () => subs.forEach(f => { try { f(job); } catch {} });
+      jobs.set(o.key, job);
+      if (o.mode === 'playlist') {
+        const had = Mix.playlists().find(l => !l.liked && l.name === o.name);
+        job.plId = had ? had.id : (Mix.pl.create(o.name, [])?.id || '');
+        job.existed = !!had;
+      }
+      run(job, o.songs, emit);
+      return job;
+    },
+  };
+  async function run(job, songs, emit) {
+    const Y = typeof YouTube !== 'undefined' ? YouTube : null;
+    const res = new Array(songs.length); // id, or null: not found
+    let flushed = 0, added = 0;
+    const flush = () => {
+      const ids = [];
+      while (flushed < songs.length && res[flushed] !== undefined) { if (res[flushed]) ids.push(res[flushed]); flushed++; }
+      if (ids.length && job.plId) added += Mix.pl.add(job.plId, ids);
+      job.found = res.filter(Boolean).length;
+      emit();
+    };
+    try {
+      // YouTube and SoundCloud: at once
+      const yt = songs.filter(x => x.src === 'youtube' && x.v), sc = songs.filter(x => x.src === 'soundcloud');
+      if (yt.length) await S().saveAll(yt);
+      if (sc.length) await S().saveAll(sc);
+      songs.forEach((x, i) => { if (x.src === 'youtube' && x.v) res[i] = 'yt-' + x.v; else if (x.src === 'soundcloud') res[i] = 'sc-' + String(x.id).replace(/^sc-/, ''); else if (x.src !== 'spotify') res[i] = null; });
+      job.done = yt.length + sc.length;
+      if (job.done) { await window.ZT?.reload?.(); flush(); }
+      // Spotify: found on YouTube three at a time; into your music (and the playlist) every few songs
+      const sp = songs.map((x, i) => [x, i]).filter(([, i]) => res[i] === undefined);
+      let k = 0, batch = [], last = Date.now(), saving = Promise.resolve();
+      const commit = async () => {
+        const b = batch; batch = []; last = Date.now();
+        if (b.length && Y) Y.save(b.map(([y]) => y));
+        await window.ZT?.reload?.();
+        b.forEach(([y, i]) => { res[i] = 'yt-' + y.v; });
+        flush();
+      };
+      const lane = async () => {
+        while (k < sp.length && job.state === 'run') {
+          const [x, i] = sp[k++];
+          let y = null;
+          try { y = await S().spToYT(x); } catch {}
+          if (y && y.v) batch.push([y, i]); else { res[i] = null; }
+          job.done++;
+          if (batch.length >= 8 || Date.now() - last > 2500) saving = saving.then(commit);
+          else emit();
+        }
+      };
+      if (sp.length && Y) await Promise.all([lane(), lane(), lane()]);
+      await saving; await commit();
+      if (job.state === 'run') job.state = 'done';
+    } catch (e) { console.error(e); job.state = job.state === 'run' ? 'stopped' : job.state; job.error = true; }
+    job.added = added;
+    emit();
+    // the end, wherever you are
+    const nm = job.name, view = job.plId ? { list: job.plId } : null;
+    const miss = job.done - job.found;
+    if (job.mode === 'playlist' && job.plId) {
+      if (!job.found && !job.existed) Mix.pl.remove(job.plId);
+      Mix.toast(job.found ? `«${nm}»: ${LV.songs(job.found)}${miss > 0 ? ` · ${miss} ${t('no encontradas')}` : ''}${job.state === 'stopped' ? ' · ' + t('parado') : ''}` : t('No se ha podido añadir'), 4000, job.found ? { label: t('Ver'), run: () => Mix.showSaved(view) } : undefined);
+    } else Mix.toast(`${t('Guardadas en tu música')}: ${job.found}${miss > 0 ? ` · ${miss} ${t('no encontradas')}` : ''}`, 3500);
+  }
+  V25.saveJob = saveJob;
+
   V25.addMenu = addMenu;
   V25.importer = importer;
 
@@ -380,7 +462,7 @@
     'Ese enlace no es de YouTube, Spotify ni SoundCloud': ['That link isn\'t from YouTube, Spotify or SoundCloud', 'Aquest enllaç no és de YouTube, Spotify ni SoundCloud'],
     'SoundCloud no responde': ['SoundCloud isn\'t answering', 'SoundCloud no respon'], 'Playlist creada': ['Playlist created', 'Llista creada'], 'Añadidas a': ['Added to', 'Afegides a'],
     'Ya estaban todas en': ['They were all already in', 'Ja hi eren totes a'], 'no encontradas': ['not found', 'no trobades'], 'No se pudo importar': ['Couldn\'t import', 'No s\'ha pogut importar'],
-    'Playlist': ['Playlist', 'Llista'], 'Importar música': ['Import music', 'Importar música'],
+    'parado': ['stopped', 'aturat'], 'Playlist': ['Playlist', 'Llista'], 'Importar música': ['Import music', 'Importar música'],
     'Pega un enlace o busca en YouTube': ['Paste a link or search YouTube', 'Enganxa un enllaç o cerca a YouTube'],
     'Pega un enlace o busca en Spotify': ['Paste a link or search Spotify', 'Enganxa un enllaç o cerca a Spotify'],
     'Pega un enlace o busca en SoundCloud': ['Paste a link or search SoundCloud', 'Enganxa un enllaç o cerca a SoundCloud'],

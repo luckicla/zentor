@@ -82,3 +82,20 @@ html.d25 .imp .v-btn:disabled{opacity:.45;pointer-events:none}
 
 @keyframes impIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 html.d25.reduce-motion :is(.imp-card,.imp-next,.imp-more.on){animation:none}
+
+/* remote playlist / album: the tap on «+» or «Guardar como playlist» (a little jump), the button while it
+   works (a ring that turns), and the bar under the title (views/remote.js + V25.saveJob) */
+@keyframes rpPop{0%{transform:scale(1)}35%{transform:scale(.82)}70%{transform:scale(1.14)}100%{transform:scale(1)}}
+html.d25 .lv-act.rp-pop{animation:rpPop .42s var(--v-ease)}
+html.d25 .lv-act.rp-busy{position:relative;color:var(--v-accent)}
+html.d25 .lv-act.rp-busy::after{content:"";position:absolute;inset:2px;border-radius:50%;border:2px solid transparent;border-top-color:var(--v-accent);border-right-color:var(--v-accent);animation:rpSpin .9s linear infinite}
+@keyframes rpSpin{to{transform:rotate(360deg)}}
+html.d25 .rp-job{display:grid;grid-template-columns:1fr auto;align-items:center;gap:6px var(--v-s3);margin:var(--v-s3) 0 var(--v-s2);padding:var(--v-s3);border-radius:var(--v-r);background:var(--v-surface);border:1px solid var(--v-line);animation:impIn var(--v-mid) var(--v-ease);transition:opacity var(--v-mid),transform var(--v-mid)}
+html.d25 .rp-job.out{opacity:0;transform:translateY(-4px)}
+html.d25 .rp-job-tx{min-width:0;display:flex;flex-direction:column;gap:2px}
+html.d25 .rp-job-tx b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:var(--v-t-s)}
+html.d25 .rp-job-tx small{color:var(--v-muted);font-size:var(--v-t-xs)}
+html.d25 .rp-job-bar{grid-column:1 / -1;height:6px;border-radius:var(--v-r-pill);background:var(--v-surface-2);overflow:hidden}
+html.d25 .rp-job-bar i{display:block;height:100%;width:2%;border-radius:inherit;background:var(--v-accent);transition:width var(--v-mid) var(--v-ease)}
+html.d25 .rp-job [hidden]{display:none}
+html.d25.reduce-motion :is(.lv-act.rp-pop,.lv-act.rp-busy::after){animation:none}

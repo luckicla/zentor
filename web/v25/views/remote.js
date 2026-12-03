@@ -49,6 +49,26 @@
           ${p.desc ? `<section class="lv-sec rp-desc"><h3 class="lv-sub-h">${esc(t('Información'))}</h3><p>${esc(p.desc)}</p></section>` : ''}
           ${!songs.length && !(p.shelves || []).length ? V25.html.empty(t('No hay canciones'), iconOf(r)) : ''}</div>`;
         offs.push(LV.fadeTitle(p.name || r.title, el.querySelector('.lv-hero')));
+        const j = V25.saveJob?.get(r.key); if (j && j.state === 'run') watchJob(j);
+      };
+      // the bar of a list being saved: «Guardando 37 de 258», how much, and stop
+      let jobOff = null;
+      const watchJob = job => {
+        jobOff?.(); const strip = () => el.querySelector('.rp-job');
+        const paintJob = () => {
+          if (!el.isConnected) { jobOff?.(); return; }
+          let st = strip();
+          if (!st) { const hero = el.querySelector('.lv-hero'); if (!hero) return; hero.insertAdjacentHTML('afterend', `<div class="rp-job" role="status"><div class="rp-job-tx"><b></b><small></small></div><button type="button" class="v-btn ghost sm" data-act="jobstop">${esc(t('Parar'))}</button><div class="rp-job-bar"><i></i></div></div>`); st = strip(); }
+          const pct = job.total ? Math.max(2, Math.round(job.done / job.total * 100)) : 0;
+          st.querySelector('.rp-job-bar i').style.width = pct + '%';
+          st.querySelector('b').textContent = job.state === 'run' ? `${t(job.mode === 'playlist' ? 'Guardando en' : 'Guardando en tu música')}${job.mode === 'playlist' ? ` «${job.name}»` : ''}: ${job.done} ${t('de')} ${job.total}` : job.state === 'done' ? t('Hecho') : t('Parado');
+          st.querySelector('small').textContent = `${LV.songs(job.found)} ${t('ya dentro')}`;
+          st.querySelector('[data-act="jobstop"]').hidden = job.state !== 'run';
+          el.querySelectorAll('[data-act="saveall"],[data-act="saveplaylist"]').forEach(b => b.classList.toggle('rp-busy', job.state === 'run' && b.dataset.act === (job.mode === 'playlist' ? 'saveplaylist' : 'saveall')));
+          if (job.state !== 'run') { jobOff?.(); jobOff = null; setTimeout(() => strip()?.classList.add('out'), 1800); setTimeout(() => strip()?.remove(), 2300); }
+        };
+        jobOff = job.on(paintJob); offs.push(() => { jobOff?.(); jobOff = null; });
+        paintJob();
       };
       S().load(r, { signal: ac.signal }, params.raw).then(p => { if (my !== seq) return; page = p; paint(); }, e => {
         if (my !== seq || e?.name === 'AbortError') return;
@@ -62,25 +82,18 @@
           if (k === 'retry') { V25.go('remote', params, { replace: true }); return; }
           if (k === 'play' && songs.length) S().play(songs[0], songs, name());
           else if (k === 'shuffle' && songs.length) { if (Mix.state().shuffle === 'off') Mix.shuffle('on'); const x = songs[Math.floor(Math.random() * songs.length)]; S().play(x, songs, name()); }
-          else if (k === 'saveall' && songs.length) {
-            a.disabled = true; const n = await S().saveAll(songs); Mix.toast(`${t('Guardadas en tu música')}: ${n}`); a.disabled = false;
-            // and there it is: the album (all of it from one) or your songs
-            if (n) Mix.showSaved({ ids: songs.filter(x => x.src === 'youtube' && x.v).map(x => 'yt-' + x.v), album: r.type === 'album' || r.type === 'single' ? name() : '' });
+          else if ((k === 'saveall' || k === 'saveplaylist') && songs.length) {
+            // a little jump: the tap landed. Then the work, a bit at a time and in sight (V25.saveJob):
+            // the playlist is in your playlists from now on and fills as the songs are found
+            a.classList.remove('rp-pop'); void a.offsetWidth; a.classList.add('rp-pop');
+            Mix.haptic?.('select');
+            const running = V25.saveJob.get(r.key);
+            if (running && running.state === 'run') { Mix.toast(t('Ya se está guardando')); return; }
+            const job = V25.saveJob.start({ key: r.key, songs, name: name(), mode: k === 'saveplaylist' ? 'playlist' : 'music' });
+            if (job.mode === 'playlist') Mix.toast(job.existed ? `${t('Añadiendo a')} «${job.name}»…` : `${t('Playlist creada')}: «${job.name}». ${t('Se va llenando mientras se encuentran las canciones')}`, 3500, job.plId ? { label: t('Ver'), run: () => Mix.showSaved({ list: job.plId }) } : undefined);
+            watchJob(job);
           }
-          else if (k === 'saveplaylist' && songs.length) {
-            // a playlist of MixUp with the name and the songs of this one, in order (if it's already there: only the missing ones)
-            a.disabled = true;
-            try {
-              await S().saveAll(songs);
-              const ids = []; for (const x of songs) { const l = await S().idsOf(x); if (l[0] && !ids.includes(l[0])) ids.push(l[0]); }
-              if (!ids.length) { Mix.toast(t('No se ha podido añadir')); return; }
-              const nm = name(), had = Mix.playlists().find(p => !p.liked && p.name === nm);
-              let pl = had, n = 0;
-              if (had) { n = Mix.pl.add(had.id, ids); if (!n) { Mix.toast(`${t('Ya estaba en')} «${nm}»`, 2400, { label: t('Ver'), run: () => Mix.showSaved({ list: had.id }) }); return; } }
-              else { pl = Mix.pl.create(nm, ids); }
-              if (pl) Mix.toast(had ? `${t('Añadida a')} «${nm}»: ${n}` : t('Playlist guardada'), 2400, { label: t('Ver'), run: () => Mix.showSaved({ list: pl.id }) });
-            } finally { a.disabled = false; }
-          }
+          else if (k === 'jobstop') { V25.saveJob.get(r.key)?.stop(); }
           else if (k === 'ext' && r.url) { if (Mix.android) location.href = r.url; else window.open(r.url, '_blank', 'noopener'); }
           return;
         }
@@ -94,7 +107,9 @@
   });
   I18N.add({
     'Guardar todo en tu música': ['Save all to your music', 'Desa-ho tot a la teva música'], 'Guardadas en tu música': ['Saved to your music', 'Desades a la teva música'],
-    'Guardar como playlist': ['Save as playlist', 'Desa com a llista'], 'Playlist guardada': ['Playlist saved', 'Llista desada'],
+    'Guardar como playlist': ['Save as playlist', 'Desa com a llista'], 'Ya se está guardando': ['It\'s already being saved', 'Ja s\'està desant'], 'Añadiendo a': ['Adding to', 'Afegint a'],
+    'Se va llenando mientras se encuentran las canciones': ['It fills up as the songs are found', 'S\'omple a mesura que es troben les cançons'], 'Parar': ['Stop', 'Atura'], 'Guardando en': ['Saving to', 'Desant a'],
+    'Guardando en tu música': ['Saving to your music', 'Desant a la teva música'], 'de': ['of', 'de'], 'Hecho': ['Done', 'Fet'], 'Parado': ['Stopped', 'Aturat'], 'ya dentro': ['already in', 'ja a dins'], 'Playlist creada': ['Playlist created', 'Llista creada'], 'Playlist guardada': ['Playlist saved', 'Llista desada'],
     'Información': ['About', 'Informació'], 'No se pudo abrir (¿hay internet?)': ['Couldn\'t open it (are you online?)', 'No s\'ha pogut obrir (hi ha internet?)'], 'Reintentar': ['Try again', 'Torna-ho a provar'],
   });
 })();
