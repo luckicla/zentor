@@ -154,8 +154,8 @@ const DriveCopy = (() => {
   const inflight = new Set(); // (their keys while they're being looked for)
   async function restore(remote) {
     hookUp();
-    const lib = remote && remote.lib;
-    if (!lib || !Array.isArray(lib.items)) return false;
+    const lib = remote && remote.lib && Array.isArray(remote.lib.items) ? remote.lib : { items: [] };
+    if (!remote) return false;
     const hidden = new Set((remote.pl && remote.pl.hidden) || []);
     const yd = YouTube.rawDoc ? YouTube.rawDoc() : YouTube.doc();
     const goneAt = yd.goneAt || {};
@@ -187,6 +187,30 @@ const DriveCopy = (() => {
         look.push(e);
       }
     }
+    // Like a YouTube playlist: every song of your playlists and Me gusta that isn't on this device
+    // is looked for on YouTube right away and comes in as a YouTube song (it plays at once; the file
+    // only comes down with «Descargar ahora»). Before, only the songs of the library copy were looked
+    // for, never again once «seen», and the rest stayed in the playlist as an invisible «fp:»: the
+    // playlist said «0 canciones» on the other device. These go first in the queue.
+    const lookK = new Set(look.map(keyOf)), first = [];
+    const names = new Map();
+    for (const e of lib.items) if (valid(e) && e.o === 'local' && !names.has(e.f)) names.set(e.f, e);
+    try { for (const ev of Journal.events()) if (ev.y === 'song' && ev.f && ev.n && !names.has(ev.f)) names.set(ev.f, { o: 'local', f: ev.f, t: ev.n, a: ev.a || '' }); } catch {}
+    const pl = remote.pl || {};
+    const want = [...(pl.liked || []), ...(pl.lists || []).flatMap(l => l.tracks || [])];
+    const fv = fromV();
+    for (const f0 of new Set(want)) {
+      const f = String(f0);
+      if (!f || f === '|' || f.startsWith('gone:') || hidden.has(f) || hidden.has('gone:' + f)) continue;
+      if (C().findFp(f, ix) || pendF.has(f)) continue;
+      let e = names.get(f);
+      if (!e) { const k = Playlists.knownFp && Playlists.knownFp(f); if (k && k.title) e = { o: 'local', f, t: k.title, a: k.artist || '' }; }
+      if (!e || !e.t || (e.yv && fv.has(e.yv))) continue;
+      const k = keyOf(e);
+      if (lookK.has(k)) { look.splice(look.findIndex(x => keyOf(x) === k), 1); }
+      lookK.add(k); first.push(e);
+    }
+    look.unshift(...first);
     if (yt.length) YouTube.save(yt);
     if (sc.length) {
       SoundCloud.put(sc.map(e => ({ id: e.id, title: e.t, artist: e.a, dur: e.d || 0, ...opt1('url', e.u) })));
@@ -194,13 +218,16 @@ const DriveCopy = (() => {
       try { const d = SoundCloud.doc(); let n = 0; for (const e of sc) { const it = e.ad && d.items.find(i => String(i.id) === String(e.id)); if (it) { it.added = e.ad * 1000; n++; } } if (n) SoundCloud.put([]); } catch {}
     }
     if (yt.length || sc.length) await ZT.reload();
-    const queued = new Set([...need.map(keyOf), ...inflight]);
-    for (const e of look) if (!queued.has(keyOf(e))) need.push(e);
+    // (the playlist ones ahead of the rest of the library; each song once, none being looked for now)
+    const qk = new Set(), q = [];
+    for (const e of [...first, ...need, ...look]) { const k = keyOf(e); if (qk.has(k) || inflight.has(k)) continue; qk.add(k); q.push(e); }
+    need = q;
+    if (first.length) resolve();
     if (look.length) changed();
     return !!(yt.length || sc.length);
   }
 
-  // your own songs that aren't here: looked for on YouTube, two at a time, in the background
+  // your own songs that aren't here: looked for on YouTube, four at a time, in the background
   let resolving = false;
   async function resolve() {
     if (resolving || !need.length || !navigator.onLine) return;
@@ -208,7 +235,7 @@ const DriveCopy = (() => {
     let added = 0;
     try {
       while (need.length && navigator.onLine) {
-        const batch = need.splice(0, 2);
+        const batch = need.splice(0, 4);
         batch.forEach(e => inflight.add(keyOf(e)));
         const found = await Promise.all(batch.map(async e => {
           if (miss[e.f] && Date.now() - miss[e.f] < 12 * 3600e3) return null;
