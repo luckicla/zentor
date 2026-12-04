@@ -76,6 +76,7 @@ const YouTube = (() => {
       doc = d && Array.isArray(d.items) ? d : { items: [] };
     } catch { doc = { items: [] }; }
     pendIds = null;
+    artSoon();
   }
   // reads the list again after the phone wrote it (WiFi sync) WITHOUT dropping what this page added
   // meanwhile: the file is joined to the list in memory (before, init() replaced it and the song
@@ -92,7 +93,7 @@ const YouTube = (() => {
 
   const asTrack = (i, tmp) => ({
     id: 'yt-' + i.v, yt: i.alt || i.v, title: i.title || 'Vídeo de YouTube', artist: i.artist || 'YouTube',
-    album: i.album || 'YouTube', duration: i.dur || 0, fmt: 'YouTube', cover: true, year: 0, genre: '', added: Math.round((i.added || 0) / 1000), ...(tmp ? { tmp: true } : {}), ...(i.src ? { src: i.src } : {}), ...(i.pend ? { pend: true } : {}),
+    album: i.album || 'YouTube', duration: i.dur || 0, fmt: 'YouTube', cover: true, year: 0, genre: '', added: Math.round((i.added || 0) / 1000), ...(i.num > 0 ? { num: +i.num } : {}), ...(i.art ? { art: i.art } : {}), ...(tmp ? { tmp: true } : {}), ...(i.src ? { src: i.src } : {}), ...(i.pend ? { pend: true } : {}),
   });
   // withTmp: also the songs played from the search without saving them (the
   // player needs them; the library, sync and the rest don't see them)
@@ -133,6 +134,10 @@ const YouTube = (() => {
       // device, found on YouTube and waiting to be downloaded (plugins/gdrive-copy.js: never synced)
       if (it.sp) clean.sp = String(it.sp);
       if (it.pend) clean.pend = String(it.pend);
+      // num: its place in the album it was saved from (so the album plays in its own order);
+      // art: that album's picture, the cover of all its songs (applyArt)
+      if (+it.num > 0) clean.num = +it.num;
+      if (it.art && /^https:\/\//.test(it.art)) clean.art = String(it.art);
       const old = doc.items.find(i => i.v === it.v);
       // (saved again by you, not restored with its old date: «re» = now, so it wins over a removal
       // the other device did after its first «added» — before, the sync took it out again at once)
@@ -149,6 +154,7 @@ const YouTube = (() => {
     }
     if (tmp.some(x => has(x.v))) { tmp = tmp.filter(x => !has(x.v)); saveTmp(); }
     save();
+    artSoon();
     return n;
   }
   async function remove(ids) {
@@ -207,6 +213,8 @@ const YouTube = (() => {
     for (const it of other.items) if (it && it.v && !has(it.v) && keep(it)) doc.items.push(it);
     // (the same song on both: the latest «saved again» travels too)
     for (const it of other.items) { const m = it && it.re && doc.items.find(x => x.v === it.v); if (m && !(m.re >= it.re)) m.re = it.re; }
+    // (and its place in an album and the album's cover, saved on the other device)
+    for (const it of other.items) { const m = it && (it.num || it.art) && doc.items.find(x => x.v === it.v); if (m) { if (it.num && !m.num) m.num = it.num; if (it.art && !m.art) m.art = it.art; } }
     doc.items = doc.items.filter(keep);
     doc.goneAt = goneAt;
     // the old list without dates: kept only so repair() doesn't bring those back
@@ -214,8 +222,31 @@ const YouTube = (() => {
     delete doc.gone;
     if (old.size) doc.goneOld = [...old].slice(-3000);
     trimGone();
+    artSoon();
     if (JSON.stringify(doc) !== before) { save(); return true; }
     return false;
+  }
+  // The songs of an album saved from the internet: one cover, the album's, for all of them (instead of
+  // each video's picture). Put on this device's server as that video's cover (/ytcover/, like the
+  // covers of gdrive-copy.js), once per device: what was already put is remembered here.
+  let artT = 0, artBusy = false;
+  const artDone = (() => { try { return JSON.parse(localStorage.getItem('zt.ytArt') || '{}') || {}; } catch { return {}; } })();
+  function artSoon() { clearTimeout(artT); artT = setTimeout(() => applyArt().catch(() => {}), 1500); }
+  async function applyArt() {
+    if (artBusy || !navigator.onLine) return;
+    artBusy = true;
+    let n = 0;
+    try {
+      for (const it of doc.items.filter(i => i.art && !i.pend && artDone[i.v] !== i.art).slice(0, 300)) {
+        const r = await fetch('/ytcover/' + it.v + '?url=' + encodeURIComponent(it.art), { method: 'POST' }).catch(() => null);
+        // (a picture that can't be had stays the video's: not asked again and again)
+        if (r && (r.ok || r.status === 400)) { artDone[it.v] = it.art; if (r.ok) { n++; if (typeof coverChanged === 'function') coverChanged('yt-' + it.v); } }
+      }
+    } finally {
+      artBusy = false;
+      try { localStorage.setItem('zt.ytArt', JSON.stringify(artDone)); } catch {}
+    }
+    if (n) await window.ZT?.reload?.();
   }
 
   /* ---------- reading links ---------- */
@@ -1205,6 +1236,9 @@ const YouTube = (() => {
         // (a cover chosen by you on another device: that one, not a search)
         let own = false;
         try { own = !!(coverHook && await coverHook(t, got2.id)); } catch {}
+        // (a song of an album saved from the internet: the album's cover, the same one it had)
+        const art = !own && doc.items.find(i => 'yt-' + i.v === t.id)?.art;
+        if (art) own = !!(await fetch('/api/covers?id=' + encodeURIComponent(got2.id) + '&url=' + encodeURIComponent(art), { method: 'POST' }).then(r => r.json()).catch(() => ({}))).ok;
         const cv = own ? { ok: true } : await fetch('/api/covers?id=' + encodeURIComponent(got2.id), { method: 'POST' }).then(r => r.json()).catch(() => ({}));
         // (the biggest one there is, cut to a square; some videos only have the small one)
         if (!cv.ok) for (const n of ['maxresdefault', 'hqdefault']) {

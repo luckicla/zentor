@@ -163,6 +163,29 @@ const Mix = (() => {
     return out;
   }
   const albums = () => groups('album');
+  // An album's songs in the order chosen for it (Ordenar, in its page; the player plays them like that too:
+  // app.js asks window.ztAlbumOrder). 'disc' (by default) = the album's own: track number, and the songs
+  // without one (saved from the internet before they kept it) as they were saved, not by title; 'custom' =
+  // yours, dragged by the handle; the rest, Library.sortTracks. Kept in the settings (synced): v25AlbumSort
+  // { key: sort }, v25AlbumOrder { key: [ids] }.
+  const albumSort = key => (Settings.get().v25AlbumSort || {})[key] || 'disc';
+  const discCmp = (a, b) => (a.num || 0) - (b.num || 0) || (a.yt && b.yt ? 0 : String(a.title || '').localeCompare(String(b.title || ''), 'es', { sensitivity: 'base', numeric: true }));
+  function albumOrder(key, list) {
+    const base = (list || []).slice().sort(discCmp), k = albumSort(key);
+    if (k === 'custom') {
+      const pos = new Map(((Settings.get().v25AlbumOrder || {})[key] || []).map((id, i) => [id, i]));
+      // (one that came in later, after the ones you placed, in the album's order)
+      return base.map((x, i) => [x, pos.has(x.id) ? pos.get(x.id) : 1e6 + i]).sort((a, b) => a[1] - b[1]).map(x => x[0]);
+    }
+    if (k !== 'disc' && typeof Library !== 'undefined' && Library.sortTracks) return Library.sortTracks(base, k);
+    return base;
+  }
+  window.ztAlbumOrder = albumOrder;
+  const albumTracks = key => { const a = albums().find(x => x.key === key); return a ? albumOrder(key, a.tracks) : []; };
+  function setAlbumSort(key, k) { Settings.set({ v25AlbumSort: { ...(Settings.get().v25AlbumSort || {}), [key]: k } }); }
+  function setAlbumOrder(key, ids) {
+    Settings.set({ v25AlbumOrder: { ...(Settings.get().v25AlbumOrder || {}), [key]: ids }, v25AlbumSort: { ...(Settings.get().v25AlbumSort || {}), [key]: 'custom' } });
+  }
   const artists = () => groups('artist');
 
   const P = () => mod('Playlists');
@@ -540,7 +563,7 @@ const Mix = (() => {
     state, track: cur, playing, position, duration, volume, nextTrack, context, queue,
     ...player, player,
     // library
-    tracks, byId, albums, artists, album: key => albums().find(a => a.key === key) || null, artist: key => artists().find(a => a.key === key) || null,
+    tracks, byId, albums, artists, album: key => albums().find(a => a.key === key) || null, albumSort, albumTracks, setAlbumSort, setAlbumOrder, artist: key => artists().find(a => a.key === key) || null,
     playlists, playlist, pl, like, toggleLike, isLiked,
     cover, searchLocal, searchYouTube, yt,
     history: { listens, recent, frequent, usual },

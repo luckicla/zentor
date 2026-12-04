@@ -271,7 +271,9 @@ final class CoverFinder {
         try {
             URL p = new URL(u);
             String h = p.getHost();
-            return "https".equals(p.getProtocol()) && (h.endsWith(".mzstatic.com") || h.endsWith(".dzcdn.net") || h.equals("i.ytimg.com"));
+            return "https".equals(p.getProtocol()) && (h.endsWith(".mzstatic.com") || h.endsWith(".dzcdn.net") || h.equals("i.ytimg.com")
+                    // (and the pictures of albums saved from YouTube Music, Spotify and SoundCloud)
+                    || h.endsWith(".googleusercontent.com") || h.endsWith(".ggpht.com") || h.equals("i.scdn.co") || h.endsWith(".sndcdn.com"));
         } catch (Exception e) {
             return false;
         }

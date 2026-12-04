@@ -104,7 +104,7 @@
     if (type === 'playlist' && !r.artist) r.artist = String(it.subtitle || '').split(/\s+•\s+/).filter(p => !/^(lista|playlist)$/i.test(p) && !/\d/.test(p))[0] || '';
     return r;
   }
-  const ytTrack = r => ({ v: r.v, title: r.title, artist: r.artist, album: r.album, dur: r.dur, img: r.img });
+  const ytTrack = r => ({ v: r.v, title: r.title, artist: r.artist, album: r.album, dur: r.dur, img: r.img, ...(r.num ? { num: r.num } : {}), ...(r.art ? { art: r.art } : {}) });
   const fromSPTrack = x => ({ src: 'spotify', type: 'song', key: 'sp:' + x.id, id: x.id, title: x.title, artist: x.artist || '', album: x.album || '', year: '', count: 0, dur: x.dur || 0, img: x.img || '', meta: '', url: 'https://open.spotify.com/track/' + x.id });
   const fromSPThing = (x, type) => ({ src: 'spotify', type: type === 'album' && /single|ep/.test(x.kind || '') ? 'single' : type, key: `sp${type}:` + x.id, id: x.id, title: x.name, artist: x.by || '', album: '', year: x.year || '', count: type === 'artist' ? 0 : x.count || 0,
     dur: 0, img: x.img || '', meta: type === 'artist' && x.count ? `${nf(x.count)} ${t('seguidores')}` : x.kind === 'ep' ? 'EP' : '', url: `https://open.spotify.com/${type}/` + x.id });
