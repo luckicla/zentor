@@ -344,6 +344,10 @@ function contextIdx() {
     // in the order the album shows (track number), not the library's: it
     // started from the 1st in the middle of the list and, at the end of the
     // list, «música parecida» came in before the album was over
+    // (an album: in the order chosen for it in its page, Ordenar — v25/core.js)
+    if (idx.length && context.type === 'album' && typeof window.ztAlbumOrder === 'function') {
+      try { return window.ztAlbumOrder(context.key, idx.map(i => tracks[i])).map(t => idIndex.get(t.id)); } catch {}
+    }
     if (idx.length) return idx.sort((a, b) => groupOrder(context.type, tracks[a], tracks[b]));
   }
   const all = [];

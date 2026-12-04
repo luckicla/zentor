@@ -566,7 +566,9 @@ func coverURLOK(u string) bool {
 		return false
 	}
 	h := p.Hostname()
-	return strings.HasSuffix(h, ".mzstatic.com") || strings.HasSuffix(h, ".dzcdn.net") || h == "i.ytimg.com"
+	// (and the pictures of albums saved from YouTube Music, Spotify and SoundCloud)
+	return strings.HasSuffix(h, ".mzstatic.com") || strings.HasSuffix(h, ".dzcdn.net") || h == "i.ytimg.com" ||
+		strings.HasSuffix(h, ".googleusercontent.com") || strings.HasSuffix(h, ".ggpht.com") || h == "i.scdn.co" || strings.HasSuffix(h, ".sndcdn.com")
 }
 
 // squareJPEG: a video's picture (16:9) cut to the square in the middle

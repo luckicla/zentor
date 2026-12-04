@@ -75,6 +75,9 @@
         el.querySelector('.rp-body').innerHTML = `<p class="v-hint lv-none">${esc(e?.message && e.message.length < 120 ? e.message : t('No se pudo abrir (¿hay internet?)'))}</p><div class="lv-center"><button type="button" class="v-btn ghost" data-act="retry">${esc(t('Reintentar'))}</button></div>`;
       });
       const name = () => page?.name || r.title;
+      // the album's picture, big (YouTube Music's come small: «=w300-h300…»; the video's picture of a
+      // song stays as it is)
+      const bigArt = u => /^https:\/\//.test(u || '') && !/i\.ytimg\.com/.test(u) ? String(u).replace(/=w\d+-h\d+[^/?#]*$/, '=w600-h600-l90-rj') : '';
       el.onclick = async e => {
         const a = e.target.closest('[data-act]');
         if (a) {
@@ -89,7 +92,8 @@
             Mix.haptic?.('select');
             const running = V25.saveJob.get(r.key);
             if (running && running.state === 'run') { Mix.toast(t('Ya se está guardando')); return; }
-            const job = V25.saveJob.start({ key: r.key, songs, name: name(), mode: k === 'saveplaylist' ? 'playlist' : 'music' });
+            const album = r.type === 'album' || r.type === 'single' ? { art: bigArt(page?.img || r.img) } : null;
+            const job = V25.saveJob.start({ key: r.key, songs, name: name(), mode: k === 'saveplaylist' ? 'playlist' : 'music', album });
             if (job.mode === 'playlist') Mix.toast(job.existed ? `${t('Añadiendo a')} «${job.name}»…` : `${t('Playlist creada')}: «${job.name}». ${t('Se va llenando mientras se encuentran las canciones')}`, 3500, job.plId ? { label: t('Ver'), run: () => Mix.showSaved({ list: job.plId }) } : undefined);
             watchJob(job);
           }

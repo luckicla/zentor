@@ -354,7 +354,7 @@
   }
 
   /* ---------------- saving a long list, a little at a time ---------------- */
-  // V25.saveJob.start({ key, songs, name, mode: 'playlist' | 'music' }) → the job; V25.saveJob.get(key).
+  // V25.saveJob.start({ key, songs, name, mode: 'playlist' | 'music', album?: { art } }) → the job; V25.saveJob.get(key).
   // The playlist (mode playlist) exists from the first moment (it shows in your playlists at once) and
   // fills as the songs are found, in their order: YouTube and SoundCloud at once, Spotify found on
   // YouTube three at a time. job: { key, name, mode, total, done, found, plId, state: 'run'|'done'|'stopped',
@@ -370,6 +370,9 @@
         stop() { if (job.state === 'run') { job.state = 'stopped'; emit(); } }, on(f) { subs.add(f); return () => subs.delete(f); } };
       const emit = () => subs.forEach(f => { try { f(job); } catch {} });
       jobs.set(o.key, job);
+      // an album: its songs keep their place (num: the album plays and shows in its own order, even though
+      // Spotify's are found three at a time) and all of them take the album's picture as cover (art)
+      if (o.album) o = { ...o, songs: o.songs.map((x, i) => ({ ...x, num: i + 1, album: x.album || o.name, ...(o.album.art ? { art: o.album.art } : {}) })) };
       if (o.mode === 'playlist') {
         const had = Mix.playlists().find(l => !l.liked && l.name === o.name);
         job.plId = had ? had.id : (Mix.pl.create(o.name, [])?.id || '');
@@ -403,7 +406,7 @@
       let k = 0, batch = [], last = Date.now(), saving = Promise.resolve();
       const commit = async () => {
         const b = batch; batch = []; last = Date.now();
-        if (b.length && Y) Y.save(b.map(([y]) => y));
+        if (b.length && Y) Y.save(b.map(([y, i]) => (songs[i].num ? { ...y, num: songs[i].num, album: songs[i].album || y.album, ...(songs[i].art ? { art: songs[i].art } : {}) } : y)));
         await window.ZT?.reload?.();
         b.forEach(([y, i]) => { res[i] = 'yt-' + y.v; });
         flush();
