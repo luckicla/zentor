@@ -98,7 +98,9 @@ def main():
             p.ev('location.reload()'); time.sleep(15); p.ws = None; break
         time.sleep(5)
     p.send('Debugger.enable') if p.ws else None
-    p.ev("Settings.set({dj:%s, trimSilence:false, crossfade:0, autoplay:false, djAuto:true})" % ('true' if DJ else 'false'))
+    XF = int(os.environ.get('ZT_XF', '0') or 0)
+    p.ev("Settings.set({dj:%s, trimSilence:false, crossfade:%d, autoplay:false, djAuto:true})" % ('true' if DJ else 'false', XF))
+    if XF: p.ev("window.__tr=[];setInterval(()=>{const as=[...document.querySelectorAll('audio')];if(as.every(a=>!a.paused)||window.__tr.length&&Date.now()-window.__tr.at(-1)[0]<4000)window.__tr.push([Date.now(),as.map(a=>(a.paused?'p':'>')+a.volume.toFixed(2)+'@'+a.currentTime.toFixed(1)).join(' '),(document.title||'').slice(0,12)]);if(window.__tr.length>400)window.__tr.shift()},500)")
     if os.environ.get('ZT_NOWARM') == '1':
         say('djWarm off', p.ev("window.djWarm = function(){}; typeof djWarm"))
     say('ztRemote', p.ev("typeof ztRemote"))
@@ -152,6 +154,7 @@ def main():
     time.sleep(10)
     say('back', p.ev(STATE))
     adb('shell', 'screencap', '-p', '/sdcard/b.png'); adb('pull', '/sdcard/b.png', os.path.join(OUT, '2-back.png'))
+    if XF: say('XF', p.ev("JSON.stringify(window.__tr.map(x=>[Math.round((x[0]-window.__tr[0][0])/1000),x[1],x[2]]))", timeout=20))
     say('songs seen while off:', len(songs), songs)
     open(os.path.join(OUT, 'logcat.txt'), 'w').write(adb('logcat', '-d', '-v', 'time'))
     open(os.path.join(OUT, 'diag.txt'), 'w').write(adb('shell', 'run-as', PKG, 'cat', 'files/diag.log'))

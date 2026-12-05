@@ -18,6 +18,9 @@ on:
       wait:
         description: Segundos en segundo plano
         default: '300'
+      xf:
+        description: Segundos de fundido entre canciones (0 = sin fundido)
+        default: '0'
 
 jobs:
   test:
@@ -57,6 +60,7 @@ jobs:
           ZT_SCREEN: ${{ inputs.screen }}
           ZT_NOWARM: ${{ inputs.nowarm }}
           ZT_WAIT: ${{ inputs.wait }}
+          ZT_XF: ${{ inputs.xf }}
         with:
           api-level: 34
           target: google_apis
