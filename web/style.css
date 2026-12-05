@@ -2209,6 +2209,10 @@ body.playing .tb-eq i:nth-child(4){animation-delay:-.65s}
 /* «Avanzado» at the end of each section (SettingsAdv in plugins.js) */
 .adv-box{margin-top:18px;padding-top:4px;border-top:1px dashed rgba(var(--paper-rgb),.18)}
 .adv-h{opacity:.75}
+/* (PC, Aspecto and Fondo) «Avanzado» inside each heading, under its normal rows */
+.adv-sub{margin:6px 0 4px;padding-top:2px;border-top:1px dashed rgba(var(--paper-rgb),.16)}
+.adv-sub-h{margin:8px 0 0;font-size:9.5px;letter-spacing:1.6px;font-weight:700;text-transform:uppercase;opacity:.55}
+.adv-sub:not(:has(.row:not([hidden]))){display:none}
 
 /* Ajustes rápidos (settings-presets.js): the segmented control of a preset */
 .seg.pre-seg{display:grid;grid-template-columns:repeat(auto-fit,minmax(86px,1fr));gap:6px;border:0;width:100%;overflow:visible}

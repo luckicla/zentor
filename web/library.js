@@ -188,6 +188,10 @@ const Library = (() => {
   const fmt = s => { s = Math.floor(s || 0); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 
   const I = {
+    // (PC: «Letra» and «Ver el vídeo», as in the 2.5 menu; ✕ of the video window)
+    lyrics: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 11h16M4 16h10"/></svg>',
+    video: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="14" height="14" rx="2"/><path d="M17 10l4-2.5v9L17 14"/></svg>',
+    close: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg>',
     dj: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.2"/><path d="M12 5.6a6.4 6.4 0 0 1 6.4 6.4"/></svg>',
     pause: '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>',
     play: '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4l14 8-14 8z"/></svg>',
@@ -1112,9 +1116,9 @@ const Library = (() => {
         case 'lplay': { e.stopPropagation(); const id = act.dataset.id; if (isCurrent({ type: 'list', id })) { ZT.control('toggle'); return; } if (Playlists.get(id) && listTracks(Playlists.get(id)).length) ZT.playContext({ type: 'list', id }, null); else ZT.toast('Esa playlist está vacía'); return; }
         case 'gplay': { e.stopPropagation(); const k = act.dataset.kind, key = act.dataset.key; if (isCurrent({ type: 'group', kind: k, key })) { ZT.control('toggle'); return; } const gt = groupTracks(k, key); if (gt.length) ZT.playContext({ type: k, key, name: (k === 'album' ? gt[0].album : gt[0].artist) || UNKNOWN[k] }, null); return; }
         case 'gmenu': { e.stopPropagation(); groupMenu(act.dataset.kind, act.dataset.key, act); return; }
-        case 'lmenu': { e.stopPropagation(); desk() ? listCtx(act.dataset.id, act) : listMenu(act.dataset.id); return; }
+        case 'lmenu': { e.stopPropagation(); desk() || !ZT.android ? listCtx(act.dataset.id, act) : listMenu(act.dataset.id); return; }
         case 'dlcancel': YouTube.cancelAll(); return;
-        case 'listmenu': desk() ? listCtx(v.id, e.target.closest('[data-act]')) : listMenu(v.id); return;
+        case 'listmenu': desk() || !ZT.android ? listCtx(v.id, e.target.closest('[data-act]')) : listMenu(v.id); return;
         case 'missing': missingMenu(v.id); return;
         case 'pick': picked = new Set(); filter = ''; stack.push({ type: 'pick', id: v.id }); render(); return;
         case 'addpicked': {
@@ -1178,16 +1182,8 @@ const Library = (() => {
     if ((e.key === 'Enter' || e.key === ' ') && e.target.classList.contains('it')) { e.preventDefault(); e.target.click(); }
   });
   body.addEventListener('contextmenu', e => {
-    if (!desk()) { // phone (the long press does it) and compact window: the bottom sheet
-      e.preventDefault();
-      if (ZT.android) return;
-      const pl = e.target.closest('[data-list]');
-      if (pl && pl.dataset.list !== 'liked') { listMenu(pl.dataset.list); return; }
-      const g = e.target.closest('[data-group]');
-      if (g) { groupMenu(g.dataset.group, g.dataset.key); return; }
-      const it = e.target.closest('.it'); if (it && view().type !== 'pick' && !selecting) songMenu(it.dataset.id, view());
-      return;
-    }
+    // phone: the long press does it. Compacto (PC): the same menu at the pointer as Legacy and 2.5
+    if (!desk() && ZT.android) { e.preventDefault(); return; }
     // the page header (cover, name...) of a playlist / album / artist = its menu
     if (e.target.closest('.dtop') && !e.target.closest('button')) {
       const v = view();
@@ -1330,6 +1326,9 @@ const Library = (() => {
     // «Compartir»: the song itself (the phone sends the file; the PC, if
     // Windows can, the file too), or a link to it
     if (one && Plugins.enabled('share') && window.ztShare) items.push({ icon: I.share || I.copy, label: 'Compartir', run: () => ztShare(one) });
+    // (PC: the same options as the 2.5 menu) «Ver el vídeo» and «Letra», of this song (it plays first if it isn't on)
+    if (one && !ZT.android && window.Video && Plugins.enabled('video')) items.push({ icon: I.video, label: 'Ver el vídeo', run: () => withPlaying(one, v, () => videoView(one)) });
+    if (one && !ZT.android && window.Lyrics) items.push({ icon: I.lyrics, label: 'Letra', run: () => withPlaying(one, v, () => Lyrics.open()) });
     // «Repetir un tramo»: the song playing, from one point to another, again and again
     if (isCur && Settings.get().abBtn !== false && Plugins.enabled('coveractions')) items.push({ icon: I.repeat, label: ZT.abState() ? 'Quitar el tramo repetido' : 'Repetir un tramo', hint: 'B', run: () => ZT.abMark() });
     if (one) {
@@ -1345,6 +1344,8 @@ const Library = (() => {
         const url = 'https://www.youtube.com/watch?v=' + one.yt;
         items.push({ icon: YT_BADGE, label: 'Abrir en YouTube', run: () => { if (ZT.android) location.href = url; else window.open(url, '_blank', 'noopener'); } });
         items.push({ icon: I.copy, label: 'Copiar enlace de YouTube', run: () => { navigator.clipboard?.writeText(url).then(() => ZT.toast('Enlace copiado'), () => {}); } });
+      } else if (!ZT.android && String(one.id).startsWith('sc-')) {
+        if (one.scUrl) items.push({ icon: I.share, label: 'Abrir en SoundCloud', run: () => window.open(one.scUrl, '_blank', 'noopener') });
       } else if (!ZT.android) items.push({ icon: I.folder, label: 'Mostrar en la carpeta', run: () => fetch('/api/reveal?id=' + one.id, { method: 'POST' }) });
       if (!one.yt) items.push({ icon: I.image, label: 'Buscar portada…', run: () => ZT.pickCover(one.id) });
       if (!one.yt && one.artist && one.artist !== 'Artista desconocido' && ZT.swapNames) items.push({ icon: I.edit, label: 'Intercambiar título y artista', run: () => ZT.swapNames(one.id) });
@@ -1429,9 +1430,10 @@ const Library = (() => {
       // its internet songs, all down at once (to listen without a connection)
       kind === 'album' && new Set(gt.map(t => t.artist)).size === 1 ? { icon: I.person, label: 'Ir al artista', run: () => openContext({ type: 'artist', key: groupKey('artist', gt[0]) }) } : null,
       gt.some(t => t.yt) ? { icon: I.download, label: 'Descargar todo', run: () => YouTube.downloadAll('g:' + kind + ':' + key) } : null,
+      shareListItem(kind, name, gt, kind === 'album' ? gt[0].artist : ''),
       // out of MixUp / off the disk, the whole album or artist (the same as for one song)
       ...groupRemove(gt, name)].filter(Boolean);
-    if (desk()) CtxMenu.open(ev, items);
+    if (desk() || (!ZT.android && ev)) CtxMenu.open(ev, items);
     else Sheet.open({ title: name, sub: count(ids.length), options: sheetOptions(items.filter(o => !o.sep)) });
   }
   // playlists (side menu and cards)
@@ -1441,6 +1443,12 @@ const Library = (() => {
     const lt = listTracks(l), ids = lt.map(t => t.id);
     const items = [...(lt.length ? queueItems(ids, () => ZT.playContext({ type: 'list', id }, null), { type: 'list', id }) : []), ...(lt.length && !(view().type === 'list' && view().id === id) ? [{ sep: true }] : []),
       ...(view().type === 'list' && view().id === id ? [] : [{ icon: I.list, label: 'Abrir', run: () => nav('list:' + id) }])];
+    if (!ZT.android && lt.length) {
+      const add = songActions(ids, { type: 'songs' }).find(o => o.sub);
+      if (add) items.splice(lt.length ? 4 : 0, 0, add);
+      const sh = shareListItem('playlist', l.liked ? 'Me gusta' : l.name, lt);
+      if (sh) items.push(sh);
+    }
     if (l.liked) items.push({ sep: true }, { icon: I.hide, label: 'Ocultar Me gusta', hint: 'en Ajustes vuelve', run: () => { Settings.set({ showLiked: false }); if (view().type === 'list' && view().id === 'liked') { stack.pop(); } render(); ZT.toast('Me gusta oculta · el corazón sigue funcionando'); } });
     if (!l.liked) items.push(
       { icon: I.edit, label: 'Cambiar nombre', run: async () => { const n = await Sheet.ask('Cambiar nombre', l.name, 'Guardar'); if (n) Playlists.rename(id, n); } },
@@ -1456,6 +1464,40 @@ const Library = (() => {
     CtxMenu.open(ev, items);
   }
 
+  // «Compartir» a whole album / artist / playlist (PC; plugin «Compartir»: plugins/share.js)
+  function shareListItem(kind, name, list, artist) {
+    if (ZT.android || !list.length || !Plugins.enabled('share') || !window.ztShareList) return null;
+    return { icon: I.share, label: 'Compartir', run: () => window.ztShareList({ kind, name, artist, tracks: list }) };
+  }
+  // a song's video or lyrics: it plays first if it isn't the one on
+  function withPlaying(t, v, fn) {
+    if (ZT.cur()?.id !== t.id) ZT.playContext(playFrom(v, t.id), t.id);
+    let n = 0; const wait = () => { if (ZT.cur()?.id === t.id || ++n > 30) fn(); else setTimeout(wait, 100); };
+    if (ZT.cur()?.id === t.id) fn(); else setTimeout(wait, 100);
+  }
+  // «Ver el vídeo» (PC, Legacy / Compacto): the video of the song playing in a window over everything
+  function videoView(t) {
+    const V = window.Video; if (!V) return;
+    const w = document.createElement('div');
+    w.className = 'ztvid';
+    w.style.cssText = 'position:fixed;inset:0;z-index:200;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.72)';
+    w.innerHTML = `<div style="position:relative;width:min(88vw,calc(78vh*16/9));display:flex;flex-direction:column;gap:10px">
+      <div style="display:flex;align-items:center;gap:10px;color:#fff;font-weight:700"><span class="ztvid-t" style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></span><button class="ibtn ztvid-x" aria-label="Cerrar">${I.close || '✕'}</button></div>
+      <div class="ztvid-box" style="position:relative;aspect-ratio:16/9;background:#000;border-radius:var(--r,8px);overflow:hidden"></div>
+      <p class="ztvid-st" style="margin:0;color:#fff;opacity:.75;text-align:center"></p></div>`;
+    w.querySelector('.ztvid-t').textContent = t.title + (t.artist ? ' · ' + t.artist : '');
+    document.body.append(w);
+    const box = w.querySelector('.ztvid-box'), st = w.querySelector('.ztvid-st');
+    try { V.attach(box, { mode: 'cover', fit: 'contain' }); } catch (e) { console.error(e); }
+    const say = s => { st.textContent = s?.state === 'loading' || s?.state === 'waiting' ? 'Buscando el vídeo…' : s?.state === 'none' ? 'Esta canción no tiene vídeo' : s?.state === 'error' ? 'No se pudo cargar el vídeo' : ''; };
+    let off = null;
+    try { say(V.state()); off = V.on(say); } catch {}
+    const close = () => { try { V.detach(box); } catch {} try { off && off(); } catch {} w.remove(); removeEventListener('keydown', key, true); };
+    const key = e => { if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); close(); } };
+    addEventListener('keydown', key, true);
+    w.addEventListener('click', e => { if (e.target === w || e.target.closest('.ztvid-x')) close(); });
+  }
+
   // Phone: bottom sheet. PC: a menu at the pointer (or under the ⋮ button).
   function songMenu(id, v, ev, ids) {
     ids = ids || (selecting && sel.has(id) && sel.size > 1 ? [...sel] : [id]);
@@ -1467,7 +1509,7 @@ const Library = (() => {
     if (t.yt && ids.length === 1) items.unshift({ icon: I.download, label: 'Descargar (sin internet)', run: () => YouTube.download(id) }, ...(t.tmp ? [] : [{ sep: true }]));
     if (t.tmp) items.unshift({ icon: I.plus, label: 'Guardar en tu música', run: async () => { YouTube.keep(id.slice(3)); await ZT.reload(); ZT.toast(`«${t.title}» guardada en Canciones`); } }, { sep: true });
     const head = ids.length === 1 ? { title: t.title, sub: t.artist, cover: t.cover ? coverSrc(t.id) : '' } : { title: count(ids.length), sub: 'Elegidas' };
-    if (desk() && ev) { CtxMenu.open(ev, items); return; }
+    if ((desk() || !ZT.android) && ev) { CtxMenu.open(ev, items); return; }
     Sheet.open({ ...head, options: sheetOptions(items) });
   }
   // the sheet has no separators or submenus: a submenu opens its own sheet
@@ -1547,6 +1589,7 @@ const Library = (() => {
     goBack: () => travel(-1), goForward: () => travel(1),
     songMenu: (id, ev, kind = 'player') => songMenu(id, { type: kind }, ev),
     groupMenu, listCtx, sortTracks,
+    convertTracks, FORMATS,
     // (PC in «Compacto» with a wide window: the list is a column beside the
     // player; the button hides it and brings it back, and that's remembered)
     toggle: () => {

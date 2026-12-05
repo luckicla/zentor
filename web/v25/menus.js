@@ -34,6 +34,8 @@
     yt: '<rect x="2.5" y="5.5" width="19" height="13" rx="4"/><path d="M10 9v6l5-3z" fill="currentColor" stroke="none"/>',
     copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>',
     open: '<path d="M9 6l6 6-6 6"/>',
+    folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+    convert: '<path d="M4 8h13l-3-3M20 16H7l3 3"/>',
   };
   const ic = n => IC[n] || n;
 
@@ -189,6 +191,20 @@
     });
   }
 
+  // PC: what the Legacy / Compacto menu has and the 2.5 one didn't (YouTube links, folder, copy)
+  function pcSongItems(tr, isYT, isSC) {
+    const url = isYT && tr.yt ? 'https://www.youtube.com/watch?v=' + tr.yt : '';
+    return [
+      url ? { icon: 'yt', label: 'Abrir en YouTube', run: () => window.open(url, '_blank', 'noopener') } : null,
+      url ? { icon: 'copy', label: 'Copiar enlace de YouTube', run: () => navigator.clipboard?.writeText(url).then(() => Mix.toast(t('Enlace copiado')), () => {}) } : null,
+      !isYT && !isSC && !tr.tmp ? { icon: 'folder', label: 'Mostrar en la carpeta', run: () => fetch('/api/reveal?id=' + encodeURIComponent(tr.id), { method: 'POST' }).catch(() => {}) } : null,
+      { icon: 'copy', label: 'Copiar título y artista', run: () => navigator.clipboard?.writeText(`${tr.title} — ${tr.artist || ''}`).then(() => Mix.toast(t('Copiado')), () => {}) },
+    ];
+  }
+  // «Compartir» a whole album / artist / playlist (PC; plugin «Compartir»)
+  const shareList = (kind, name, list, artist) => !Mix.android && list.length && Mix.share.available() && window.ztShareList
+    ? { icon: 'share', label: 'Compartir', run: () => window.ztShareList({ kind, name, artist, tracks: list }) } : null;
+
   function songMenu(x, anchor, o = {}) {
     const tr = byId(x); if (!tr) return;
     const isCur = Mix.track()?.id === tr.id, liked = Mix.isLiked(tr.id);
@@ -199,6 +215,8 @@
       tr.tmp ? { icon: 'plus', label: 'Guardar en tu música', run: () => (isSC ? Mix.sc.keep(tr.id) : Mix.yt.save({ v: tr.yt, title: tr.title, artist: tr.artist, album: tr.album, dur: tr.duration })).then(() => Mix.toast(t('Guardada en tu música'), 2400, { label: t('Ver'), run: () => Mix.showSaved({ ids: [tr.id] }) })) } : null,
       !isCur ? { icon: 'play', label: 'Reproducir', run: () => o.play ? o.play(tr) : Mix.playTrack(tr) } : null,
       !isCur ? { icon: 'next', label: 'Reproducir a continuación', run: () => { Mix.playNext(tr); Mix.toast(t('La siguiente de la cola')); } } : null,
+      // (PC: the same options as Legacy / Compacto) into the DJ session
+      !isCur && !Mix.android && typeof Dj !== 'undefined' && Mix.settings.get().dj ? { icon: 'dj', label: 'Mezclar en la sesión del DJ', run: () => { const k = Dj.insert([tr.id]); Mix.toast(k === 1 ? t('Entra en la sesión del DJ') : `${k} ${t('canciones en la sesión del DJ')}`); } } : null,
       { icon: 'queueEnd', label: 'Añadir a la cola', run: () => { Mix.enqueue(tr); Mix.toast(t('Al final de la cola')); } },
       // several at once: this one ticked, then a tap on the others (select.js)
       V25.select ? { icon: 'check', label: 'Seleccionar', hint: 'varias a la vez', run: () => { const el = anchor instanceof Element ? anchor : anchor?.target instanceof Element ? anchor.target : null; V25.select.start(tr.id, el?.closest?.('.lv-row') || document.querySelector(`#v25 .lv-row[data-track="${CSS.escape(tr.id)}"]`)); } } : null,
@@ -218,12 +236,16 @@
       isSC && tr.scUrl ? { icon: 'share', label: 'Abrir en SoundCloud', run: () => { if (Mix.android) location.href = tr.scUrl; else window.open(tr.scUrl, '_blank', 'noopener'); } } : null,
       !isYT && !isSC && tr.artist && tr.artist !== 'Artista desconocido' ? { icon: 'edit', label: 'Intercambiar título y artista', run: () => Mix.swapNames(tr) } : null,
       isYT ? { icon: 'download', label: 'Descargar (sin internet)', run: () => { Mix.download(tr); Mix.toast(t('Descargando…')); } } : null,
+      // (PC: the same options as Legacy / Compacto)
+      ...(!Mix.android ? pcSongItems(tr, isYT, isSC) : []),
       { sep: true },
+      !Mix.android && !isYT && !isSC && !tr.tmp && typeof Library !== 'undefined' && Library.convertTracks ? { icon: 'convert', label: 'Cambiar formato', sub: () => Library.FORMATS.map(([f, label]) => ({ icon: 'convert', label, hint: String(tr.file || '').split('.').pop().toLowerCase() === f ? 'ya está' : '', run: () => Library.convertTracks([tr.id], f) })) } : null,
       isYT || isSC
         ? (!tr.tmp ? { icon: 'trash', label: 'Quitar de MixUp', danger: true, run: async () => { if (await confirm({ title: `${t('¿Quitar')} «${tr.title}»?`, text: 'Sale de tu música, de tus playlists y de Me gusta.', ok: 'Quitar', danger: true })) Mix.deleteTracks([tr]); } } : null)
         : { icon: 'hide', label: 'Quitar de MixUp', hint: 'el archivo se queda', run: async () => { if (await confirm({ title: `${t('¿Quitar')} «${tr.title}» ${t('de MixUp')}?`, text: 'El archivo no se borra: puedes volver a traerla desde Ajustes.', ok: 'Quitar' })) Mix.removeTracks([tr]); } },
       !isYT && !isSC ? { icon: 'trash', label: Mix.android ? 'Borrar del móvil…' : 'Borrar del disco…', danger: true, run: () => Mix.deleteTracks([tr]) } : null,
-      { icon: 'more', label: 'Más…', run: () => Mix.songMenu(tr, anchor && anchor.target instanceof Element ? anchor.target : anchor instanceof Element ? anchor : null) },
+      // (the phone keeps «Más…»; on the PC everything of the old menu is already here)
+      !Mix.android ? null : { icon: 'more', label: 'Más…', run: () => Mix.songMenu(tr, anchor && anchor.target instanceof Element ? anchor.target : anchor instanceof Element ? anchor : null) },
     ];
     Mix.haptic('select');
     return popMenu(items, anchor, { head: { art: V25.html.art(Mix.cover(tr, 120)), title: tr.title, sub: [tr.artist, tr.album].filter(Boolean).join(' · ') } });
@@ -263,6 +285,7 @@
       { icon: kind, label: kind === 'album' ? 'Abrir el álbum' : 'Abrir el artista', run: () => V25.go(kind, { key }) },
       kind === 'album' && g.artist && g.artist !== 'Varios artistas' ? { icon: 'artist', label: 'Ir al artista', run: () => V25.go('artist', { key: String(g.tracks[0].artist || '').trim().toLowerCase() }) } : null,
       downloadAll(g.tracks, 'g:' + kind + ':' + key),
+      shareList(kind, g.name, g.tracks, kind === 'album' ? g.artist : ''),
       ...groupRemove(g.tracks, g.name, () => { const c = V25.current(); if (c?.id === kind && c.params?.key === key) V25.back(); }),
     ], anchor, { head: { art: LV.cover(g, kind === 'artist' ? 'round' : '', kind), title: g.name, sub: kind === 'album' ? g.artist : LV.songs(g.count) } });
   }
@@ -273,6 +296,7 @@
       ...(p.count ? queueItems(p.tracks, play, null, ['playlist', id]) : []),
       { sep: true },
       o.open !== false ? { icon: 'list', label: 'Abrir', run: () => V25.go('playlist', { id }) } : null,
+      shareList('playlist', p.liked ? t('Me gusta') : p.name, p.tracks || []),
       ...(p.liked ? [{ icon: 'hide', label: 'Ocultar Me gusta', hint: 'en Ajustes vuelve', run: () => { Mix.settings.set({ showLiked: false }); Mix.toast(t('Me gusta oculta · el corazón sigue funcionando')); if (V25.current()?.id === 'playlist') V25.back(); } }] : [
         { icon: 'edit', label: 'Cambiar nombre', run: async () => { const n = await prompt({ title: 'Cambiar nombre', value: p.name }); if (n && n !== p.name) Mix.pl.rename(id, n); } },
         Mix.pl.canCover() ? { icon: 'image', label: 'Cambiar portada…', run: async () => { if (await Mix.pl.setCover(id)) Mix.toast(t('Portada cambiada')); } } : null,
@@ -382,6 +406,14 @@
     'el archivo se queda': ['the file stays', 'el fitxer es queda'],
     'Borrar del disco…': ['Delete from disk…', 'Esborra del disc…'], 'varias a la vez': ['several at once', 'diverses alhora'], 'Borrar del móvil…': ['Delete from phone…', 'Esborra del mòbil…'],
     'Más…': ['More…', 'Més…'],
+    'Mezclar en la sesión del DJ': ['Mix into the DJ session', 'Barreja a la sessió del DJ'],
+    'Entra en la sesión del DJ': ['Into the DJ session', 'Entra a la sessió del DJ'],
+    'canciones en la sesión del DJ': ['songs in the DJ session', 'cançons a la sessió del DJ'],
+    'Mostrar en la carpeta': ['Show in folder', 'Mostra a la carpeta'],
+    'Copiar título y artista': ['Copy title and artist', 'Copia títol i artista'],
+    'Copiado': ['Copied', 'Copiat'],
+    'Cambiar formato': ['Change format', 'Canvia el format'],
+    'Abrir en SoundCloud': ['Open in SoundCloud', 'Obre a SoundCloud'],
     'Guardar en tu música': ['Save to your music', 'Desa a la teva música'],
     'Guardada en tu música': ['Saved to your music', 'Desada a la teva música'],
     'La siguiente de la cola': ['Next in the queue', 'La següent de la cua'],

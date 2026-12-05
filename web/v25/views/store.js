@@ -73,8 +73,8 @@
       cat: 'connect', tag: 'Manda canciones a quien quieras',
       long: 'Desde el menú de cada canción, manda a otra app o persona el archivo o un enlace. Un par de toques y lista.',
       hl: ['Comparte el archivo o un enlace', 'Desde el menú ⋮ de cada canción', 'A cualquier app o persona'],
-      chg: ['El menú de cada canción gana la opción «Compartir»', 'Sin el plugin la opción no aparece'],
-      news: ['Disponible en el menú de canción del 2.5'],
+      chg: ['El menú de cada canción gana la opción «Compartir»', 'En el PC, también álbumes, artistas y playlists', 'Sin el plugin la opción no aparece'],
+      news: ['En el PC ya puedes compartir un álbum, un artista o una playlist entera (con un enlace por canción)', 'Disponible en el menú de canción del 2.5'],
     },
     pclink: {
       cat: 'connect', tag: 'Móvil y PC en la misma WiFi',
@@ -510,6 +510,8 @@
   });
 
   I18N.add({
+    'En el PC, también álbumes, artistas y playlists': ['On the PC, albums, artists and playlists too', 'Al PC, també àlbums, artistes i llistes'],
+    'En el PC ya puedes compartir un álbum, un artista o una playlist entera (con un enlace por canción)': ['On the PC you can now share a whole album, artist or playlist (one link per song)', 'Al PC ja pots compartir un àlbum, un artista o una llista sencera (amb un enllaç per cançó)'],
     'Descubrir': ['Discover', 'Descobrir'], 'Plugins': ['Plugins', 'Plugins'], 'Temas': ['Themes', 'Temes'], 'Estilos': ['Styles', 'Estils'], 'Tipografías': ['Fonts', 'Tipografies'], 'Instalados': ['Installed', 'Instal·lats'],
     'Instalar': ['Install', 'Instal·la'], 'Abrir': ['Open', 'Obre'], 'Desinstalar': ['Uninstall', 'Desinstal·la'], 'Actualizado': ['Up to date', 'Actualitzat'], 'Nuevo': ['New', 'Nou'], 'Usar': ['Use', 'Usa'], 'En uso': ['In use', 'En ús'],
     'Buscar en Plugins': ['Search Plugins', 'Cerca a Plugins'], 'Catálogo': ['Catalog', 'Catàleg'], 'Tus plugins': ['Your plugins', 'Els teus plugins'], 'Activado': ['On', 'Activat'], 'Apagado': ['Off', 'Apagat'], 'Descubrir plugins': ['Discover plugins', 'Descobreix plugins'], 'Ajustes': ['Settings', 'Ajustos'], 'Buscar actualizaciones': ['Check for updates', 'Cerca actualitzacions'], 'Actualizar automáticamente': ['Update automatically', 'Actualitza automàticament'],

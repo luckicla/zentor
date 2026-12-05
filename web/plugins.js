@@ -216,8 +216,11 @@ try { document.dispatchEvent(new Event('store-change')); } catch {}
 const SettingsAdv = (() => {
   function arrange(root) {
     (root || document).querySelectorAll('.stab').forEach(sec => {
-      const rows = [...sec.querySelectorAll('[data-adv]')].filter(r => !r.closest('.adv-box') && r.closest('.stab') === sec);
+      const rows = [...sec.querySelectorAll('[data-adv]')].filter(r => !r.closest('.adv-box') && !r.closest('.adv-sub') && r.closest('.stab') === sec);
       if (!rows.length) return;
+      // (PC, Aspecto and Fondo: settings-pc.js marks them) the advanced rows stay in their own
+      // heading, at its end, under a small «Avanzado», instead of all together at the end of the tab
+      if (sec.hasAttribute('data-adv-inline')) { inline(sec, rows); return; }
       let box = sec.querySelector(':scope > .adv-box');
       if (!box) {
         box = document.createElement('div');
@@ -232,6 +235,26 @@ const SettingsAdv = (() => {
         while (n && n.tagName !== 'H3' && !n.classList.contains('adv-box')) { if (!n.hidden && (n.matches('.row, .presets, .themes, .seg, .eqbox, .btns') || (n.matches('div') && n.querySelector('.row, .seg, .eqbox, .btns, .themes, .presets')))) { any = true; break; } n = n.nextElementSibling; }
         h.hidden = !any;
       });
+    });
+  }
+  // the «Avanzado» of a heading: the one already there, or a new one at the end of its rows
+  function subFor(sec, h) {
+    let n = h ? h.nextElementSibling : sec.firstElementChild;
+    while (n && n.tagName !== 'H3' && !n.classList.contains('adv-box')) {
+      if (n.classList.contains('adv-sub')) return n;
+      n = n.nextElementSibling;
+    }
+    const sub = document.createElement('div');
+    sub.className = 'adv-sub';
+    sub.innerHTML = '<p class="adv-sub-h">Avanzado</p>';
+    sec.insertBefore(sub, n);
+    return sub;
+  }
+  function inline(sec, rows) {
+    rows.forEach(r => {
+      let top = r; while (top.parentElement && top.parentElement !== sec) top = top.parentElement;
+      let h = top.previousElementSibling; while (h && h.tagName !== 'H3') h = h.previousElementSibling;
+      subFor(sec, h).append(r);
     });
   }
   return { arrange };
