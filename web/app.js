@@ -895,6 +895,8 @@ function play(kind = 'skip', startAt = 0, autoplay = true) {
   if (live && s.crossfade > 0 && !s.dj && !t.yt && !audio.isYT) ms = kind === 'auto' ? autoFadeLength() * 1000 : 600;
   if (kind === 'auto' && smoothXf && live && !s.dj && !t.yt && !audio.isYT) ms = Math.max(ms, smoothXf);
   smoothXf = 0;
+  // (diary: why a song ended with a fade or without one, to know what happened when «the fade doesn't work»)
+  if (ANDROID && kind === 'auto') diag(ms > 0 ? `fundido ${Math.round(ms / 100) / 10} s` : `sin fundido: ${!live ? 'no sonaba' : s.dj ? 'DJ' : !(s.crossfade > 0) && !smoothXf ? 'ajuste a 0' : t.yt || audio.isYT ? 'canción de internet' : 'otra causa'}`);
   if (!startAt && s.trimSilence) startAt = analysisCache.get(t.id)?.start || 0;
 
   showMeta(t);
