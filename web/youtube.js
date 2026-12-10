@@ -995,7 +995,11 @@ const YouTube = (() => {
     }
     function plan(list, now) {
       const m = mode();
-      const ys = (list || []).filter(t => t && t.yt).slice(0, 2);
+      // «Preparar»: the one playing and the very next song of YouTube, into the internal cache (never
+      // your music): what they need to start at once and to go on with the screen off (YouTube's own
+      // player stops when the video isn't in sight). Not the one after that: the user, «empieza a
+      // descargar vete tú a saber qué por la cara y a chupar datos y memoria»
+      const ys = (list || []).filter(t => t && t.yt).slice(0, m === 'keep' ? 2 : 1);
       // phone: the one playing now also comes down whole, first, so if the
       // screen goes off (and the wifi naps, or YouTube's player can't go on)
       // it carries on from the file
