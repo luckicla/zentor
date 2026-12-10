@@ -1799,7 +1799,9 @@ function updateUpNext() {
   // looked for a while into the song: never right as it starts)
   clearTimeout(window.__smartT);
   window.__smartT = setTimeout(() => {
-    if (shuffle && smartShuf) Smart.ahead();
+    // (no YouTube song is looked for and downloaded ahead any more: nothing
+    // comes down from YouTube that you didn't ask for — the user: «empieza a
+    // descargar vete tú a saber qué por la cara y a chupar datos y memoria»)
     if (tracks.length && cur() && !upcoming() && repeat === 'off' && !Settings.get().dj) Smart.prepRadio();
   }, 8000);
   const el = $('upNext');
@@ -2554,8 +2556,7 @@ function toggleShuffle() {
   else { shuffle = false; smartShuf = false; }
   store.set('shuffle', shuffle); store.set('smartShuf', smartShuf);
   const c = cur(); buildOrder(c && c.id); paintModes();
-  toast(!shuffle ? 'Aleatorio desactivado' : smartShuf ? 'Aleatorio inteligente: la que mejor va después, y de vez en cuando una parecida de YouTube' : 'Aleatorio activado (otra vez: inteligente)', smartShuf ? 4500 : 2500);
-  if (smartShuf) Smart.ahead();
+  toast(!shuffle ? 'Aleatorio desactivado' : smartShuf ? 'Aleatorio inteligente: la que mejor va después' : 'Aleatorio activado (otra vez: inteligente)', smartShuf ? 4500 : 2500);
 }
 function cycleRepeat() { repeat = { off: 'all', all: 'one', one: 'off' }[repeat]; store.set('repeat', repeat); paintModes(); toast({ off: 'Sin repetir', all: 'Repetir todo', one: 'Repetir esta canción' }[repeat]); }
 $('btnShuffle').onclick = () => { haptic(shuffle ? 'off' : 'on'); toggleShuffle(); };

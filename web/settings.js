@@ -157,7 +157,7 @@ const DEFAULTS = {
   wrDay: true, wrWeek: true, wrMonth: true, wrQuarter: true, // Wrapped (Ajustes → Estadísticas)
   wrName: '',            // the name your friends see in what you share
   dlFormat: 'auto',     // PC: the format downloads are saved in: auto (as YouTube gives it) | mp3 | m4a | opus | ogg | flac | wav
-  ytAhead: 'cache',      // YouTube: the next songs ahead: off | cache (for a while: the app's internal cache, never shown as a download nor added to your music) | keep (downloaded for good, only if you choose it)
+  ytAhead: 'off',        // YouTube: the next songs ahead (off by default: nothing from YouTube comes down unless you ask): off | cache (for a while: the app's internal cache, never shown as a download nor added to your music) | keep (downloaded for good, only if you choose it)
   ytProgressive: true,   // YouTube: play while it's still coming
   ytAutoQ: true,         // YouTube: lower the quality when the connection is slow
   ytQuality: 'high',     // high | normal | low | min (with ytAutoQ, the most it uses)
@@ -326,6 +326,9 @@ const Settings = (() => {
     if (!s.upNextOff) { s.upNext = false; s.upNextOff = true; }
     if (s.tone === undefined || s.tone === 'auto') { const t = THEMES.find(x => x.id === s.theme); if (t && lum(t.bg) > 0.4 && !s.toneSet) { s.tone = 'light'; } s.toneSet = true; }
     for (const k of ['wallColors', 'coverColors']) if (typeof s[k] === 'boolean') s[k] = s[k] ? 'all' : 'none';
+    // «Siguientes de YouTube» now off: once, for everyone (it downloaded the YouTube songs ahead, or saved
+    // them to your music, without being asked; it can be turned back on in Ajustes)
+    if (!s.ytAheadOff) { s.ytAhead = 'off'; s.ytAheadOff = true; }
   }
   migrate();
 
