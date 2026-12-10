@@ -51,6 +51,7 @@ final class ServerGuard {
     interface Handler { void handle(Socket s, OutputStream out); }
     interface Work { void run(OutputStream out) throws Exception; }
 
+    static final long OPEN_STALL_MS = 10 * 60_000L; // a stream with no length: the player may hold a long wait, but not for ever (thread)
     static volatile long STALL_MS = 30_000;   // a write that hasn't moved for this long: the client is gone
     static volatile long WATCH_MS = 2_000;    // how often the watchdog looks
     static volatile int MAX_THREADS = 96;     // request threads at once
@@ -199,6 +200,22 @@ final class ServerGuard {
         c.limit = limitMs;
     }
 
+    /**
+     * This request now streams an answer with no length (a YouTube song still
+     * coming, «ir bajando»). Its writes wait while the player has enough ahead
+     * (a minute or more with a long song): that's not a client that's gone. Cut,
+     * the player can't ask again with Range: it takes the cut as the song's end
+     * and the next one plays («se pasa las canciones por la cara»). It may also
+     * go a while without data (yt-dlp slow), up to limitMs.
+     */
+    static void streaming(long limitMs) {
+        Conn c = CUR.get();
+        if (c == null) return;
+        c.open = true;
+        c.moved = System.currentTimeMillis();
+        c.limit = limitMs;
+    }
+
     /** The requests running now, for the diary: «path edad/sin moverse», the oldest first. */
     String describe() {
         long now = System.currentTimeMillis();
@@ -253,6 +270,12 @@ final class ServerGuard {
         }
     }
 
+    /** Has the watchdog (or the player) closed this request's socket? Loops that wait without writing must look. */
+    static boolean gone() {
+        Conn c = CUR.get();
+        return c != null && c.s.isClosed();
+    }
+
     /* the watchdog: stalled writes, a dead accept thread, a server that doesn't answer */
 
     private void watch() {
@@ -263,7 +286,7 @@ final class ServerGuard {
                 long now = System.currentTimeMillis();
                 for (Conn c : conns) {
                     long since = c.writingSince;
-                    if (since > 0 && now - since > STALL_MS) {
+                    if (since > 0 && now - since > (c.open ? OPEN_STALL_MS : STALL_MS)) {
                         log.accept("servidor: conexión parada " + (now - since) / 1000 + " s, se cierra" + (c.what.isEmpty() ? "" : " (" + c.what + ")"));
                         c.close();
                     } else if (since == 0 && c.limit > 0 && now - c.moved > c.limit && !c.cut) {
@@ -332,6 +355,7 @@ final class ServerGuard {
         volatile long moved = since; // the last time it sent something (or was labelled)
         volatile long limit;         // how long it may go without sending anything (0: no limit)
         volatile boolean cut;
+        volatile boolean open;       // a stream with no length (streaming()): never cut for a waiting write
         Watched out;
         Conn(Socket s) { this.s = s; }
         void close() { closeQuietly(s); }

@@ -1298,10 +1298,17 @@ function djPause() {
 function djResume() {
   const p = djPrep;
   if (!p || !p.held) return;
+  let done = false;
+  const giveUp = () => { if (done || djPrep !== p) return; done = true; djAbort(); audio.play().catch(() => {}); };
   Fx.live().resume().then(() => {
+    if (done || djPrep !== p) return;
+    done = true;
     p.held = false; p.errs = [];
     p.old.play().catch(() => {}); p.nu.play().catch(() => {});
-  }).catch(() => { djAbort(); audio.play().catch(() => {}); });
+  }).catch(giveUp);
+  // (the audio engine that doesn't answer, as can happen in the background: the mix is left
+  // and the new song plays alone, instead of play doing nothing)
+  setTimeout(() => { if (!done && djPrep === p && p.held) { diag('DJ: el audio no volvió tras la pausa: se deja la mezcla'); giveUp(); } }, 2000);
 }
 // a skip with the DJ on: the old song leaves in an echo and the new one comes in at once
 function djQuick(t, startAt) {
@@ -1879,7 +1886,9 @@ function togglePlay() {
   // instead of pressing on a player that has nothing
   if (audio.paused && !audio.isYT && (audio.currentTime || 0) < 0.5 && audio.readyState < 2 && cur() && !djHeld()) { cutTo(cur(), 0, true); return; }
   if (audio.paused) { Fx.wake(); playNow(); }
-  else if (djPrep && djPrep.committed && !djPrep.quick) { pauseSeq++; starting = false; userPaused = true; djPause(); }
+  // (phone out of sight: the mix ends and it's a plain pause. Pausing inside the mix suspends the
+  // whole audio engine, and coming back depends on it waking up in the background)
+  else if (djPrep && djPrep.committed && !djPrep.quick && !(ANDROID && document.hidden)) { pauseSeq++; starting = false; userPaused = true; djPause(); }
   else { pauseSeq++; starting = false; settle(); userPaused = true; audio.pause(); }
 }
 // play, and if it didn't start (the phone asleep, the sound system still
@@ -2240,8 +2249,23 @@ if (ANDROID) {
 on('play', () => { userPaused = false; });
 // Safety net: never stay silent when nothing is fading.
 on('playing', () => setTimeout(() => { if (!audio.fadeTimer && (audio.level ?? 1) < 1) setDeckLevel(audio, 1); }, 50));
+// A YouTube song that «ends» well before its length didn't end: what was
+// coming stopped coming (a stream with no length that got cut looks to the
+// player like the song's end). It's asked for again where it was (twice per
+// song) instead of jumping to the next one («se pasa las canciones por la cara»)
+let earlyFor = '', earlyN = 0;
 on('ended', () => {
   diag('canción acabada' + (document.hidden ? ' (pantalla apagada)' : ''));
+  const t = cur(), at = audio.currentTime || 0;
+  const len = isFinite(audio.duration) && audio.duration > 0 ? audio.duration : (t?.duration || 0);
+  if (t && t.yt && len > 30 && at > 1 && at < len - 10) {
+    if (earlyFor !== t.id) { earlyFor = t.id; earlyN = 0; }
+    if (earlyN++ < 2) {
+      diag(`acabada antes de tiempo (${Math.round(at)} de ${Math.round(len)} s): se pide otra vez donde iba`);
+      cutTo(t, at, true);
+      return;
+    }
+  }
   if (hooks.sleepEnd?.consume()) return;
   next(true);
 });
@@ -2277,7 +2301,9 @@ on('error', () => {
         }
       }
       toast(code === -1 ? why : `«${t.title}»: ${why}. No encontré otra versión que se pueda poner aquí`, 4000);
-      setTimeout(() => { if (cur() === t) next(true); }, 1500);
+      // (counted like any other song that won't play: at most 2 in a row, then it stops and asks.
+      // Uncounted, without connection every YouTube song of the list was skipped one after another)
+      setTimeout(() => { if (cur() === t) errSkip(t); }, 1500);
     })();
     return;
   }
@@ -2388,7 +2414,8 @@ on('playing', () => { errTries = 0; });
     const t = cur();
     const tm = audio.currentTime || 0;
     const says = document.body.classList.contains('playing') || starting;
-    const waiting = t && says && !userPaused && !djHeld() && !restarting && tm === lastT;
+    // (a YouTube song coming down whole after its stream failed, «whole», is not stuck: it plays when it's here)
+    const waiting = t && says && !userPaused && !djHeld() && !restarting && tm === lastT && !(audio.isYT && audio.whole);
     lastT = tm;
     if (!waiting) { if (waitId !== t?.id) tries = 0; waitId = t?.id || ''; since = Date.now(); return; }
     const now = Date.now();
@@ -2402,7 +2429,7 @@ on('playing', () => { errTries = 0; });
     // of the WebView that never got there, or one waiting there)
     if (ANDROID) try { diag('servidor: ' + (MixUpAndroid.serverState?.() || '?') + ' · página esperando ' + Pending() + (document.hidden ? ' · oculta' : '')); } catch {}
     if (djPrep) djAbort();
-    if (tries++ < 1) { showMeta(t); cutTo(t, 0, true); return; }
+    if (tries++ < 1) { showMeta(t); cutTo(t, tm > 1 ? tm : 0, true); return; }
     // a song of your own that doesn't come: MixUp stuck, or the song? (stuck:
     // wait for it and ask for the same song again, never skip)
     if (!t.yt && window.MediaGuard) {
@@ -2417,7 +2444,7 @@ on('playing', () => { errTries = 0; });
     }
     toast(`«${t.title}» no carga: paso a la siguiente`, 3500);
     waitId = '';
-    next(true);
+    errSkip(t); // (counted: never a run of skipped songs while the connection naps)
   }, 2000);
 }
 // Only the song that's playing can be heard (and, in a mix or a fade, the two

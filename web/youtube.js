@@ -1817,7 +1817,9 @@ const YouTube = (() => {
       if (bg) {
         // it was playing fine in YouTube's player, or several songs in a row
         // won't come: it waits paused instead of skipping the whole list
-        if (this.fromFrame === vid || ++this.bgFails >= 3) { this.park(vid, at); return; }
+        // (one that had been playing and stopped coming is the connection, not the song: it waits
+        // where it was instead of looking for another version or skipping)
+        if (this.fromFrame === vid || at > 1 || ++this.bgFails >= 3) { this.park(vid, at); return; }
         this.stopAudio();
         this.fail(0);
         return;
@@ -1925,6 +1927,9 @@ const YouTube = (() => {
       // stopped in the background because the audio didn't come: ask again
       if (this.parked && this.parked.vid === this.vid) { const p = this.parked; this.parked = null; this.bgFails = 0; this.open(p.vid, p.at, true); return Promise.resolve(); }
       this.want = true;
+      // play with the phone out of sight and the song in YouTube's player: that one sounds an
+      // instant and stops (only with the video in sight). As plain audio from where it was, once more
+      if (this.mode === 'frame' && hiddenPhone() && navigator.onLine) { this.backTried = null; if (this.toAudio()) return Promise.resolve(); }
       if (this.direct) return this.el.play();
       if (this.ready) this.player.playVideo();
       return Promise.resolve();

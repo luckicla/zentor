@@ -380,6 +380,8 @@ final class YtAudio {
 
     /** "Ir bajando mientras suena": what's there goes out, then the rest as it arrives. */
     private static void streamGrowing(String method, String key, OutputStream out) throws IOException {
+        // (from the start, also while it warms up: the 45 s of the label would cut the wait for the first bytes)
+        ServerGuard.streaming(3 * 60_000L);
         final IOException[] fail = {null};
         Thread t = new Thread(() -> { try { file(key); } catch (IOException e) { fail[0] = e; } }, "ytdlp-file");
         t.setDaemon(true);
@@ -399,11 +401,13 @@ final class YtAudio {
         String mime = n.endsWith(".m4a") ? "audio/mp4" : n.endsWith(".webm") ? "audio/webm" : "video/mp4";
         out.write(("HTTP/1.1 200 OK\r\nContent-Type: " + mime + "\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n").getBytes(StandardCharsets.UTF_8));
         if (method.equals("HEAD")) { out.flush(); return; }
+        // (no length, no Range: if ServerGuard cut it, the player would take it as the song's end)
         try (java.io.FileInputStream in = new java.io.FileInputStream(f)) {
             byte[] buf = new byte[64 * 1024];
             while (true) {
                 int k = in.read(buf);
                 if (k > 0) { out.write(buf, 0, k); out.flush(); continue; }
+                if (ServerGuard.gone()) return; // cut or gone: don't wait on yt-dlp for nobody
                 if (!t.isAlive()) { // finished: the last bit, and done
                     while ((k = in.read(buf)) > 0) out.write(buf, 0, k);
                     break;

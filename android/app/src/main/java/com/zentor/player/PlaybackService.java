@@ -116,6 +116,31 @@ public class PlaybackService extends Service {
         return "?";
     }
 
+    /**
+     * «Play» (or next / previous) from the lock screen or the notification: Android 13+ sends it
+     * to the session, not to onStartCommand. Back to the foreground BEFORE the page is told to
+     * play: after a while paused (detach) MixUp was no longer a foreground service, and then the
+     * WebView's request for the sound (audio focus) can be refused (Android 17 refuses it to any
+     * app in the background without one) and the WebView pauses the song at once: it sounded for
+     * an instant and stopped, and as the page never got to say «playing», it never came back to
+     * the foreground. (The notification's own button, ACTION_TOGGLE, already went through apply()
+     * before the page got the command.)
+     */
+    private void foregroundForPlay() {
+        handler.removeCallbacks(detach);
+        // (if the page never says «playing», it lets go as after any pause)
+        handler.postDelayed(detach, DETACH_DELAY_MS);
+        if (foreground) return;
+        try {
+            if (Build.VERSION.SDK_INT >= 29) startForeground(NOTIF_ID, build(state), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
+            else startForeground(NOTIF_ID, build(state));
+            foreground = true;
+            Diag.log("play: de vuelta a primer plano antes de sonar");
+        } catch (Exception e) {
+            Diag.log("play: Android no dejó volver a primer plano: " + e.getClass().getSimpleName());
+        }
+    }
+
     static void stop(Context ctx) {
         ctx.stopService(new Intent(ctx, PlaybackService.class));
     }
@@ -130,10 +155,10 @@ public class PlaybackService extends Service {
         }
         session = new MediaSession(this, "MixUp");
         session.setCallback(new MediaSession.Callback() {
-            @Override public void onPlay() { MainActivity.remote("play", who()); }
+            @Override public void onPlay() { foregroundForPlay(); MainActivity.remote("play", who()); }
             @Override public void onPause() { MainActivity.remote("pause", who()); }
-            @Override public void onSkipToNext() { MainActivity.remote("next"); }
-            @Override public void onSkipToPrevious() { MainActivity.remote("prev"); }
+            @Override public void onSkipToNext() { foregroundForPlay(); MainActivity.remote("next"); }
+            @Override public void onSkipToPrevious() { foregroundForPlay(); MainActivity.remote("prev"); }
             @Override public void onStop() { MainActivity.remote("pause", "stop · " + who()); }
             @Override public void onSeekTo(long pos) { MainActivity.remote("seek:" + (pos / 1000.0)); }
             @Override public void onCustomAction(String action, android.os.Bundle extras) { if (ACTION_QUIT.equals(action)) MainActivity.quit(); else MainActivity.remote(action); }
