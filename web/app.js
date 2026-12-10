@@ -1617,12 +1617,19 @@ function checkAutoAdvance() {
     }
   }
   const trimmed = Settings.get().trimSilence && analysisCache.has(cur()?.id);
-  const xf = autoFadeLength();
+  // the change can't be a fade (play() only fades between the normal decks:
+  // never into a song of the internet nor out of YouTube's own player; and at
+  // the list's end nothing comes after, or the radio comes from YouTube): then
+  // this one plays to its real end. Started early, it was cut seconds before
+  // the end with no fade at all («corta abruptamente antes de acabar»)
+  const nx = upcoming();
+  const canFade = !!nx && !nx.yt && !audio.isYT;
+  const xf = canFade ? autoFadeLength() : 0;
   // «Final suave» (on unless turned off): a song that fades out goes into the
   // next one with a crossfade over its fade, not to its silent end; and when
   // the end's silence is skipped, a short crossfade there instead of a cut
   const an = analysisCache.get(cur()?.id);
-  const smooth = Settings.get().smoothEnd !== false && !Settings.get().dj && an && !audio.isYT && !cur()?.yt && repeat !== 'one';
+  const smooth = canFade && Settings.get().smoothEnd !== false && !Settings.get().dj && an && !audio.isYT && !cur()?.yt && repeat !== 'one';
   const fadeAt = smooth && an.fade && an.fade < songEnd() - 2 ? an.fade : 0;
   if (!trimmed && xf === 0 && !fadeAt) return;
   let at = songEnd() - xf - 0.05;
